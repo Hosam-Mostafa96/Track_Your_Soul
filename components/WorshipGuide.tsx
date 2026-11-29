@@ -12,9 +12,10 @@ import {
   ChevronDown, ChevronUp, Sliders, Smartphone
 } from 'lucide-react';
 import { DEFAULT_WEIGHTS } from '../constants';
+import GuidePagesTour from './GuidePagesTour';
 
 const WorshipGuide: React.FC = () => {
-  const [activeCategory, setActiveCategory] = useState<'all' | 'basics' | 'quran' | 'athkar' | 'fortress' | 'evaluation' | 'system'>('all');
+  const [activeCategory, setActiveCategory] = useState<'all' | 'tour' | 'basics' | 'quran' | 'athkar' | 'fortress' | 'evaluation' | 'system'>('all');
 
   return (
     <div className="space-y-6 pb-20 animate-in fade-in slide-in-from-bottom-4 duration-500 font-sans" dir="rtl">
@@ -41,6 +42,7 @@ const WorshipGuide: React.FC = () => {
           <div className="flex gap-2 mt-6 overflow-x-auto no-scrollbar pb-1">
             {[
               { id: 'all', label: 'كافة الأقسام' },
+              { id: 'tour', label: 'جولة في كل الصفحات' },
               { id: 'basics', label: 'الميزان والصلوات' },
               { id: 'quran', label: 'القرآن والتلاوة' },
               { id: 'athkar', label: 'الأذكار والسبحة' },
@@ -63,6 +65,8 @@ const WorshipGuide: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {(activeCategory === 'all' || activeCategory === 'tour') && <GuidePagesTour />}
 
       {/* 2. فلسفة الرصيد الروحي ومعادلة النقاط */}
       {(activeCategory === 'all' || activeCategory === 'basics') && (
