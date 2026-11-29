@@ -119,7 +119,7 @@ const Onboarding: React.FC<OnboardingProps> = ({ onComplete, installPrompt }) =>
              </p>
              <div className="space-y-3">
                 <button onClick={() => onComplete(showCloudRestore.user, showCloudRestore.logs, showCloudRestore.books)} className="w-full py-4 bg-emerald-600 text-white rounded-2xl font-black header-font shadow-lg">نعم، استعد بياناتي</button>
-                <button onClick={() => setStep(3)} className="w-full py-3 bg-slate-50 text-slate-400 rounded-2xl font-bold text-[10px]">تجاهل وابدأ من جديد</button>
+                <button onClick={() => { setShowCloudRestore(null); localStorage.setItem('worship_anon_id', localStorage.getItem('worship_anon_id') || Math.random().toString(36).substring(7)); setStep(3); }} className="w-full py-3 bg-slate-50 text-slate-400 rounded-2xl font-bold text-[10px]">تجاهل وابدأ من جديد</button>
              </div>
           </div>
         ) : step === 1 ? (
