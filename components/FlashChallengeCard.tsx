@@ -322,10 +322,19 @@ export const FlashChallengeCard: React.FC<FlashChallengeCardProps> = ({
       }
     } catch (err: any) {
       const code = String(err?.code || '');
+      if (code) {
+        console.error('Flash challenge Google sign-in failed:', code, err);
+      }
       if (code.includes('popup-closed-by-user')) {
         setAuthError('تم إغلاق نافذة تسجيل الدخول قبل إتمام الربط.');
       } else if (code.includes('popup-blocked')) {
         setAuthError('المتصفح منع النافذة المنبثقة؛ يرجى السماح بالنوافذ المنبثقة والمحاولة مرة أخرى.');
+      } else if (code.includes('unauthorized-domain')) {
+        setAuthError(
+          `النطاق الحالي (${window.location.hostname}) غير مصرّح له بتسجيل الدخول بحساب Google. يجب إضافته إلى قائمة Authorized domains في إعدادات Firebase Authentication.`
+        );
+      } else if (code.includes('operation-not-allowed')) {
+        setAuthError('تسجيل الدخول بحساب Google غير مفعّل في إعدادات Firebase Authentication.');
       } else {
         setAuthError('تعذر تسجيل الدخول بحساب Google حالياً. يمكنك المواصلة محلياً وإعادة المحاولة.');
       }
