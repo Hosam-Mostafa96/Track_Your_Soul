@@ -714,6 +714,13 @@ const Dashboard: React.FC<DashboardProps> = ({
       {/* 1. مواقيت الصلاة القادمة والعد التنازلي */}
       <NextPrayerWidget />
 
+      {/* 2.4 قائمة مصغرة (Checklist) للأهداف والمهام المتبقية لليوم الحالي */}
+      <TodayRemainingGoalsChecklist
+        summary={weeklyGoalsSummary}
+        onNavigateTab={onSwitchTab}
+        onOpenWeeklyGoalsModal={() => setShowWeeklyGoalsSettings(true)}
+      />
+
       {/* 1.5 وضع المواسم الإسلامية التلقائي (رمضان، الأيام البيض، الإثنين والخميس، ذو الحجة...) */}
       <SeasonalModeWidget
         log={log}
@@ -800,13 +807,6 @@ const Dashboard: React.FC<DashboardProps> = ({
             : `لقد أنجزت ${Math.round(progressPercent)}% من هدفك الروحي`}
         </p>
       </div>
-
-      {/* 2.4 قائمة مصغرة (Checklist) للأهداف والمهام المتبقية لليوم الحالي */}
-      <TodayRemainingGoalsChecklist
-        summary={weeklyGoalsSummary}
-        onNavigateTab={onSwitchTab}
-        onOpenWeeklyGoalsModal={() => setShowWeeklyGoalsSettings(true)}
-      />
 
       {/* 2.5 الأهداف الأسبوعية المخصصة */}
       <WeeklyGoalsDashboardCard
