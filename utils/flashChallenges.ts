@@ -280,6 +280,11 @@ export function getActiveFlashChallenge(
   }
 
   const weekday = endDayDate.getDay();
+  // يظهر تحدي الـ٢٤ ساعة فقط في اليوم الشرعي للجمعة (من مغرب الخميس إلى مغرب الجمعة) لتحدي الصلاة على النبي ﷺ.
+  // باقي القوالب محفوظة كما هي ولا تُحذف، فقط لا تُعرض.
+  if (weekday !== 5) {
+    return null;
+  }
   const template = TEMPLATES_BY_WEEKDAY[weekday] || TEMPLATES_BY_WEEKDAY[5];
   const safeDateId = format(endDayDate, 'yyyy-MM-dd');
   const challengeId = `${safeDateId}_${template.dhikrKey}`;
