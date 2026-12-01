@@ -55,6 +55,7 @@ import { getIslamicDateString } from '../utils/prayerTimes';
 import { loadWeeklyGoalsConfig, calculateWeeklyGoalsProgress } from '../utils/weeklyGoals';
 import { WeeklyGoalsConfig } from '../types';
 import ShortfallReasons from './ShortfallReasons';
+import { suggestMoodFromScore, MOOD_SIGNS } from '../utils/moodSuggest';
 import { AutoTargetResult } from '../utils/autoTarget';
 
 interface DashboardProps {
@@ -203,8 +204,15 @@ const Dashboard: React.FC<DashboardProps> = ({
     });
   };
 
+  const suggestedMood = suggestMoodFromScore(currentTotalScore, targetScore);
+  const isMoodManual = !!log.moodManual || (log.mood !== undefined && log.moodManual === undefined);
+  const effectiveMood = isMoodManual && log.mood ? log.mood : suggestedMood;
+  const toggleMoodSign = (id: string) => {
+    const cur = log.moodSigns || [];
+    onUpdateLog({ ...log, moodSigns: cur.includes(id) ? cur.filter(x => x !== id) : [...cur, id] });
+  };
   const handleUpdateMood = (mood: number) => {
-    onUpdateLog({ ...log, mood });
+    onUpdateLog({ ...log, mood, moodManual: true });
     if (mood >= 4) {
       confetti({ particleCount: 50, spread: 60, origin: { y: 0.9 } });
     }
@@ -996,16 +1004,38 @@ const Dashboard: React.FC<DashboardProps> = ({
             <button
               key={m.value}
               onClick={() => handleUpdateMood(m.value)}
-              className={`flex-1 flex flex-col items-center gap-2 p-3 rounded-2xl border transition-all duration-300 ${log.mood === m.value ? `${m.bg} border-${m.color.split('-')[1]}-200 shadow-sm scale-110` : 'bg-white border-slate-50 grayscale opacity-40 hover:grayscale-0 hover:opacity-100'}`}
+              className={`flex-1 flex flex-col items-center gap-2 p-3 rounded-2xl border transition-all duration-300 ${effectiveMood === m.value ? `${m.bg} border-${m.color.split('-')[1]}-200 shadow-sm scale-110` : 'bg-white border-slate-50 grayscale opacity-40 hover:grayscale-0 hover:opacity-100'}`}
             >
-              <div className={`${m.color} transition-transform duration-300 ${log.mood === m.value ? 'scale-125' : ''}`}>
+              <div className={`${m.color} transition-transform duration-300 ${effectiveMood === m.value ? 'scale-125' : ''}`}>
                 {m.icon}
               </div>
-              <span className={`text-[9px] font-black header-font ${log.mood === m.value ? m.color : 'text-slate-400'}`}>
+              <span className={`text-[9px] font-black header-font ${effectiveMood === m.value ? m.color : 'text-slate-400'}`}>
                 {m.label}
               </span>
             </button>
           ))}
+        </div>
+        <div className="mt-4 flex items-center justify-between text-[10px] font-bold">
+          <span className="text-slate-400">
+            {isMoodManual ? 'اخترتها بنفسك' : `مقترح تلقائيا من سكورك (${Math.round((currentTotalScore / (targetScore || 1)) * 100)}% من الهدف)`}
+          </span>
+          {isMoodManual && (
+            <button type="button" onClick={() => onUpdateLog({ ...log, mood: undefined, moodManual: false })} className="text-emerald-600 underline">رجوع للاقتراح التلقائي</button>
+          )}
+        </div>
+        <div className="mt-4">
+          <p className="text-[11px] font-bold text-slate-500 mb-2">علامات الرضا والانشراح اليوم</p>
+          <div className="flex flex-wrap gap-2">
+            {MOOD_SIGNS.map(sg => {
+              const on = (log.moodSigns || []).includes(sg.id);
+              return (
+                <button key={sg.id} type="button" onClick={() => toggleMoodSign(sg.id)}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold border ${on ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-slate-50 text-slate-600 border-slate-100'}`}>
+                  {sg.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
