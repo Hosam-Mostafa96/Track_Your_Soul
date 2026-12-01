@@ -188,6 +188,7 @@ export interface DailyLog {
     diseases: Record<string, string[]>; 
   };
   mood?: number; // 1 to 5
+  shortfall?: { reasons: string[]; note?: string; perWorship?: Record<string, string> }; // أسباب التقصير (لا تؤثر على السكور)
   customSunnahIds: string[];
   duaIdsCompleted: string[];
   jihadFactor: number;
