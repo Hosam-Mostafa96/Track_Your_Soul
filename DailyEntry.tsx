@@ -8,6 +8,8 @@ import {
   MessageCircle, Hash, BookMarked, Headphones
 } from 'lucide-react';
 import { DailyLog, PrayerName, TranquilityLevel, CustomSunnah, AppWeights } from './types';
+import VoiceEntryButton from './components/VoiceEntryButton';
+import { mergeVoiceUpdates } from './utils/voiceEntry';
 import { SURROUNDING_SUNNAH_LIST } from './constants';
 import { format, addDays } from 'date-fns';
 import { arSA as ar } from 'date-fns/locale';
@@ -80,6 +82,10 @@ const DailyEntry: React.FC<DailyEntryProps> = ({ log, onUpdate, weights, onUpdat
   const updateSection = (section: keyof DailyLog, data: any, label?: string, type?: string) => {
     const existing = (log[section] as any) || {};
     onUpdate({ ...log, [section]: { ...existing, ...data } }, label, type);
+  };
+
+  const applyVoiceUpdates = (updates: any) => {
+    onUpdate(mergeVoiceUpdates(log, updates), 'سجل عباداته بالصوت');
   };
 
   const updatePrayer = (name: PrayerName, data: any, label?: string) => {
@@ -237,6 +243,9 @@ const DailyEntry: React.FC<DailyEntryProps> = ({ log, onUpdate, weights, onUpdat
         </div>
         <button onClick={() => onDateChange(format(addDays(new Date(currentDate.replace(/-/g, '/')), 1), 'yyyy-MM-dd'))} disabled={currentDate === getIslamicDateString()} className="p-2 rounded-xl text-slate-400 disabled:opacity-20" title="لا يمكن تسجيل عبادات ليوم قادم لم يحن موعده الشرعي"><ChevronLeft className="w-5 h-5" /></button>
       </div>
+
+      {/* تسجيل العبادات بالصوت */}
+      <VoiceEntryButton onApply={applyVoiceUpdates} />
 
       {/* 1. الصلوات والفرائض */}
       <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
