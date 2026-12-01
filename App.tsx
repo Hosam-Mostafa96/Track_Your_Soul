@@ -1,5 +1,7 @@
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { computeAutoTarget } from './utils/autoTarget';
+import { loadWeeklyGoalsConfig } from './utils/weeklyGoals';
 import { 
   LayoutDashboard, 
   PenLine, 
@@ -107,9 +109,18 @@ const App: React.FC = () => {
   const [logs, setLogs] = useState<Record<string, DailyLog>>({});
   const [books, setBooks] = useState<Book[]>([]);
   const [currentDate, setCurrentDate] = useState(getIslamicDateString());
-  const [targetScore, setTargetScore] = useState(13500);
+  const [manualTarget, setTargetScore] = useState(13500);
+  const [targetMode, setTargetMode] = useState<'manual' | 'auto'>('manual');
+  const [goalsVersion, setGoalsVersion] = useState(0);
   const [user, setUser] = useState<User | null>(null);
   const [weights, setWeights] = useState<AppWeights>(DEFAULT_WEIGHTS);
+  useEffect(() => {
+    const bump = () => setGoalsVersion(v => v + 1);
+    window.addEventListener('weekly-goals-updated', bump);
+    return () => window.removeEventListener('weekly-goals-updated', bump);
+  }, []);
+  const autoTarget = useMemo(() => computeAutoTarget(loadWeeklyGoalsConfig(), weights), [weights, goalsVersion]);
+  const targetScore = targetMode === 'auto' && autoTarget.total > 0 ? autoTarget.total : manualTarget;
   const [isGlobalSyncEnabled, setIsGlobalSyncEnabled] = useState(true);
   const [isAppReady, setIsAppReady] = useState(false);
   const [hasNewNotifications, setHasNewNotifications] = useState(false);
@@ -197,6 +208,7 @@ const App: React.FC = () => {
     setLogs(safeLoad('worship_logs', {}));
     setBooks(safeLoad('worship_books', []));
     setTargetScore(safeLoad('worship_target', 13500));
+    setTargetMode(localStorage.getItem('worship_target_mode') === 'auto' ? 'auto' : 'manual');
     setUser(safeLoad('worship_user', null));
     setIsGlobalSyncEnabled(safeLoad('worship_global_sync', true));
     const loadedWeights = safeLoad('worship_weights', {});
@@ -388,7 +400,12 @@ const App: React.FC = () => {
           user={user} 
           onDateChange={setCurrentDate} 
           targetScore={targetScore} 
-          onTargetChange={(val) => { setTargetScore(val); localStorage.setItem('worship_target', val.toString()); }} 
+          onTargetChange={(val) => { setTargetScore(val); localStorage.setItem('worship_target', val.toString()); setTargetMode('manual'); localStorage.setItem('worship_target_mode', 'manual'); }} 
+          targetMode={targetMode}
+          autoTarget={autoTarget}
+          onTargetModeChange={(m) => { setTargetMode(m); localStorage.setItem('worship_target_mode', m); }}
+          manualTarget={manualTarget}
+
           onOpenSettings={() => setActiveTab('profile')} 
           books={books} 
           onUpdateBook={handleUpdateBookProgress} 
