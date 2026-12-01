@@ -91,6 +91,223 @@ const CATEGORY_NAMES: Record<string, string> = {
   custom: 'الأعمال المخصصة'
 };
 
+
+interface GoalDetailOverlayProps {
+  goal: WeeklyWorshipGoalItem;
+  onClose: () => void;
+  onTargetChange: (goalId: string, delta: number) => void;
+  onTargetSet: (goalId: string, value: number) => void;
+  onToggle: (goalId: string) => void;
+  onDelete: (goalId: string) => void;
+  onUpdateText: (goalId: string, fields: { title?: string; description?: string }) => void;
+}
+
+// بطاقة الهدف: عرض كامل للاسم والوصف مع تعديل المستهدف والحالة
+const GoalDetailOverlay: React.FC<GoalDetailOverlayProps> = ({
+  goal,
+  onClose,
+  onTargetChange,
+  onTargetSet,
+  onToggle,
+  onDelete,
+  onUpdateText
+}) => {
+  const [targetText, setTargetText] = useState(String(goal.target));
+
+  useEffect(() => {
+    setTargetText(String(goal.target));
+  }, [goal.target]);
+
+  const commitTargetText = (raw: string) => {
+    setTargetText(raw);
+    const parsed = parseInt(raw, 10);
+    if (!isNaN(parsed)) {
+      onTargetSet(goal.id, parsed);
+    }
+  };
+
+  return (
+    <div
+      className="absolute inset-0 z-10 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-[2rem] max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-100 max-h-[88vh] overflow-y-auto text-right animate-in zoom-in-95 duration-200"
+        dir="rtl"
+        onClick={e => e.stopPropagation()}
+      >
+        {/* Header: icon + full title + badges */}
+        <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <div
+              className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
+                goal.enabled ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-400'
+              }`}
+            >
+              {renderGoalIcon(goal.iconName, 'w-5 h-5')}
+            </div>
+            <div className="min-w-0">
+              <h4 className="text-base font-black text-slate-800 header-font leading-snug break-words">
+                {goal.title}
+              </h4>
+              <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+                <span className="text-[9px] font-bold px-1.5 py-0.2 bg-slate-100 text-slate-500 rounded-md">
+                  {CATEGORY_NAMES[goal.category] || goal.category}
+                </span>
+                {goal.isCustom && (
+                  <span className="text-[9px] font-black px-1.5 py-0.2 bg-amber-100 text-amber-800 rounded-md">
+                    مخصص
+                  </span>
+                )}
+                {!goal.enabled && (
+                  <span className="text-[9px] font-bold px-1.5 py-0.2 bg-slate-200 text-slate-600 rounded-md">
+                    معطّل
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 hover:bg-slate-100 text-slate-400 hover:text-slate-600 rounded-full transition-all shrink-0"
+            aria-label="إغلاق البطاقة"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="space-y-4 pt-4">
+          {/* Full description */}
+          {goal.description && !goal.isCustom && (
+            <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100">
+              <p className="text-xs text-slate-600 font-bold leading-relaxed break-words">
+                {goal.description}
+              </p>
+            </div>
+          )}
+
+          {/* Editable name/description for custom goals */}
+          {goal.isCustom && (
+            <div className="space-y-2.5">
+              <div>
+                <label className="text-[10px] font-black text-slate-600 mb-1 block header-font">
+                  اسم الهدف:
+                </label>
+                <input
+                  type="text"
+                  value={goal.title}
+                  onChange={e => onUpdateText(goal.id, { title: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                />
+              </div>
+              <div>
+                <label className="text-[10px] font-black text-slate-600 mb-1 block header-font">
+                  الوصف:
+                </label>
+                <textarea
+                  value={goal.description}
+                  onChange={e => onUpdateText(goal.id, { description: e.target.value })}
+                  rows={3}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-800 leading-relaxed focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100 resize-y"
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Weekly target editor */}
+          <div className={`${goal.enabled ? '' : 'opacity-40 pointer-events-none'}`}>
+            <span className="text-xs font-black text-slate-700 header-font flex items-center gap-1.5 mb-2">
+              <Target className="w-3.5 h-3.5 text-emerald-600" />
+              المستهدف الأسبوعي
+            </span>
+            <div className="flex items-center justify-center gap-2.5 bg-slate-50 p-2.5 rounded-2xl border border-slate-200/70">
+              <button
+                type="button"
+                onClick={() => onTargetChange(goal.id, -goal.step)}
+                disabled={goal.target <= goal.min}
+                className="w-11 h-11 rounded-xl bg-white hover:bg-slate-100 text-slate-700 flex items-center justify-center border border-slate-200 disabled:opacity-30 disabled:pointer-events-none active:scale-95 transition-all shadow-2xs"
+                aria-label="إنقاص المستهدف"
+              >
+                <Minus className="w-4 h-4 stroke-[3]" />
+              </button>
+              <div className="text-center">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={goal.min}
+                  max={goal.max}
+                  step={goal.step}
+                  value={targetText}
+                  onChange={e => commitTargetText(e.target.value)}
+                  className="w-20 text-center px-1 py-1.5 rounded-lg border border-slate-200 text-sm font-black font-mono text-emerald-800 focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
+                  aria-label="قيمة المستهدف"
+                />
+                <span className="text-[10px] text-slate-500 font-bold block mt-1">{goal.unit}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onTargetChange(goal.id, goal.step)}
+                disabled={goal.target >= goal.max}
+                className="w-11 h-11 rounded-xl bg-white hover:bg-slate-100 text-slate-700 flex items-center justify-center border border-slate-200 disabled:opacity-30 disabled:pointer-events-none active:scale-95 transition-all shadow-2xs"
+                aria-label="زيادة المستهدف"
+              >
+                <Plus className="w-4 h-4 stroke-[3]" />
+              </button>
+            </div>
+            <p className="text-[10px] text-slate-400 font-bold text-center mt-1.5">
+              الحد الأدنى {goal.min.toLocaleString()} • الحد الأقصى {goal.max.toLocaleString()} • مقدار التغيير {goal.step.toLocaleString()}
+            </p>
+          </div>
+
+          {/* Enable / disable */}
+          <button
+            type="button"
+            onClick={() => onToggle(goal.id)}
+            className={`w-full py-2.5 rounded-2xl border text-xs font-black header-font transition-all flex items-center justify-center gap-2 ${
+              goal.enabled
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
+                : 'bg-slate-50 border-slate-200 text-slate-500 hover:bg-slate-100'
+            }`}
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            {goal.enabled ? 'الهدف مفعل — يُحتسب ضمن متابعة الأسبوع' : 'الهدف معطّل — اضغط للتفعيل'}
+          </button>
+
+          {/* Delete custom goal */}
+          {goal.isCustom && (
+            <button
+              type="button"
+              onClick={() => {
+                onDelete(goal.id);
+                onClose();
+              }}
+              className="w-full py-2.5 rounded-2xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-black header-font hover:bg-rose-100 transition-all flex items-center justify-center gap-2"
+            >
+              <Trash2 className="w-4 h-4" />
+              حذف هذا الهدف المخصص
+            </button>
+          )}
+
+          {/* Footer */}
+          <div className="border-t border-slate-100 pt-3 space-y-2.5">
+            <p className="text-[10px] text-slate-400 font-bold text-center leading-relaxed">
+              تُحفظ التعديلات عند الضغط على «حفظ الأهداف وتطبيقها الآن»
+            </p>
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black header-font text-sm rounded-2xl shadow-lg shadow-emerald-700/20 active:scale-98 transition-all"
+            >
+              تم
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const WeeklyGoalsSettingsModal: React.FC<WeeklyGoalsSettingsModalProps> = ({
   isOpen,
   onClose,
@@ -105,6 +322,8 @@ export const WeeklyGoalsSettingsModal: React.FC<WeeklyGoalsSettingsModalProps> =
 
   // حالة نموذج إضافة هدف جديد
   const [isAddingGoal, setIsAddingGoal] = useState<boolean>(false);
+  // بطاقة الهدف المفتوحة للتصفح والتعديل
+  const [openGoalId, setOpenGoalId] = useState<string | null>(null);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all');
   const [selectedTemplateSource, setSelectedTemplateSource] = useState<string>('');
   const [customGoalTitle, setCustomGoalTitle] = useState<string>('');
@@ -122,6 +341,7 @@ export const WeeklyGoalsSettingsModal: React.FC<WeeklyGoalsSettingsModalProps> =
         goals: config.goals.map(g => ({ ...g }))
       });
       setIsAddingGoal(false);
+      setOpenGoalId(null);
 
       try {
         const savedDhikrs = localStorage.getItem('worship_custom_dhikrs');
@@ -314,6 +534,41 @@ export const WeeklyGoalsSettingsModal: React.FC<WeeklyGoalsSettingsModalProps> =
     });
   };
 
+  // تعيين قيمة المستهدف مباشرة (من بطاقة الهدف)
+  const handleTargetSet = (goalId: string, value: number) => {
+    setCurrentConfig(prev => {
+      const goals = prev.goals.map(g => {
+        if (g.id !== goalId) return g;
+        const nextVal = Math.min(g.max, Math.max(g.min, Math.round(value)));
+        return { ...g, target: nextVal };
+      });
+      return {
+        ...prev,
+        preset: 'custom',
+        goals
+      };
+    });
+  };
+
+  // تعديل اسم ووصف هدف مخصص
+  const handleUpdateGoalText = (goalId: string, fields: { title?: string; description?: string }) => {
+    setCurrentConfig(prev => {
+      const goals = prev.goals.map(g => {
+        if (g.id !== goalId) return g;
+        return {
+          ...g,
+          title: fields.title !== undefined ? fields.title : g.title,
+          description: fields.description !== undefined ? fields.description : g.description
+        };
+      });
+      return {
+        ...prev,
+        preset: 'custom',
+        goals
+      };
+    });
+  };
+
   const handleResetToDefaults = () => {
     const def = getDefaultWeeklyGoalsConfig();
     setCurrentConfig(def);
@@ -347,6 +602,8 @@ export const WeeklyGoalsSettingsModal: React.FC<WeeklyGoalsSettingsModalProps> =
       icon: '🌟'
     }
   };
+
+  const openGoal = currentConfig.goals.find(g => g.id === openGoalId) || null;
 
   const currentTemplate = allAvailableTemplates.find(t => t.sourceType === selectedTemplateSource);
 
@@ -665,9 +922,19 @@ export const WeeklyGoalsSettingsModal: React.FC<WeeklyGoalsSettingsModalProps> =
                 return (
                   <div
                     key={goal.id}
-                    className={`p-3.5 rounded-2xl border transition-all ${
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setOpenGoalId(goal.id)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setOpenGoalId(goal.id);
+                      }
+                    }}
+                    title="اضغط لعرض بطاقة الهدف وتعديله"
+                    className={`p-3.5 rounded-2xl border transition-all cursor-pointer ${
                       goal.enabled
-                        ? 'bg-white border-slate-200/80 shadow-2xs hover:border-emerald-300'
+                        ? 'bg-white border-slate-200/80 shadow-2xs hover:border-emerald-300 hover:shadow-sm'
                         : 'bg-slate-50/70 border-slate-100 opacity-60'
                     }`}
                   >
@@ -676,7 +943,10 @@ export const WeeklyGoalsSettingsModal: React.FC<WeeklyGoalsSettingsModalProps> =
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <button
                           type="button"
-                          onClick={() => handleToggleGoal(goal.id)}
+                          onClick={e => {
+                            e.stopPropagation();
+                            handleToggleGoal(goal.id);
+                          }}
                           className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
                             goal.enabled
                               ? 'bg-emerald-100 text-emerald-700'
@@ -717,7 +987,10 @@ export const WeeklyGoalsSettingsModal: React.FC<WeeklyGoalsSettingsModalProps> =
                           <div className="flex items-center gap-1.5 bg-slate-50 p-1 rounded-xl border border-slate-200/70">
                             <button
                               type="button"
-                              onClick={() => handleTargetChange(goal.id, -goal.step)}
+                              onClick={e => {
+                              e.stopPropagation();
+                              handleTargetChange(goal.id, -goal.step);
+                            }}
                               disabled={goal.target <= goal.min}
                               className="w-7 h-7 rounded-lg bg-white hover:bg-slate-100 text-slate-700 flex items-center justify-center border border-slate-200 disabled:opacity-30 disabled:pointer-events-none active:scale-95 transition-all shadow-2xs"
                             >
@@ -735,7 +1008,10 @@ export const WeeklyGoalsSettingsModal: React.FC<WeeklyGoalsSettingsModalProps> =
 
                             <button
                               type="button"
-                              onClick={() => handleTargetChange(goal.id, goal.step)}
+                              onClick={e => {
+                              e.stopPropagation();
+                              handleTargetChange(goal.id, goal.step);
+                            }}
                               disabled={goal.target >= goal.max}
                               className="w-7 h-7 rounded-lg bg-white hover:bg-slate-100 text-slate-700 flex items-center justify-center border border-slate-200 disabled:opacity-30 disabled:pointer-events-none active:scale-95 transition-all shadow-2xs"
                             >
@@ -745,7 +1021,10 @@ export const WeeklyGoalsSettingsModal: React.FC<WeeklyGoalsSettingsModalProps> =
                         ) : (
                           <button
                             type="button"
-                            onClick={() => handleToggleGoal(goal.id)}
+                            onClick={e => {
+                              e.stopPropagation();
+                              handleToggleGoal(goal.id);
+                            }}
                             className="px-3 py-1.5 text-[11px] font-black text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-xl border border-emerald-200 transition-colors"
                           >
                             تفعيل
@@ -756,7 +1035,10 @@ export const WeeklyGoalsSettingsModal: React.FC<WeeklyGoalsSettingsModalProps> =
                         {goal.isCustom && (
                           <button
                             type="button"
-                            onClick={() => handleDeleteGoal(goal.id)}
+                            onClick={e => {
+                              e.stopPropagation();
+                              handleDeleteGoal(goal.id);
+                            }}
                             className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
                             title="حذف هذا الهدف المخصص"
                           >
@@ -791,6 +1073,19 @@ export const WeeklyGoalsSettingsModal: React.FC<WeeklyGoalsSettingsModalProps> =
           </button>
         </div>
       </div>
+
+      {/* Goal Detail Card */}
+      {openGoal && (
+        <GoalDetailOverlay
+          goal={openGoal}
+          onClose={() => setOpenGoalId(null)}
+          onTargetChange={handleTargetChange}
+          onTargetSet={handleTargetSet}
+          onToggle={handleToggleGoal}
+          onDelete={handleDeleteGoal}
+          onUpdateText={handleUpdateGoalText}
+        />
+      )}
     </div>
   );
 };
