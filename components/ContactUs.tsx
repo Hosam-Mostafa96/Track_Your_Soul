@@ -1,11 +1,15 @@
 
 import React from 'react';
-import { Send, MessageSquare, Bell, LifeBuoy, Share2, ExternalLink, Globe } from 'lucide-react';
+import { Send, MessageSquare, Bell, LifeBuoy, Share2, ExternalLink, Globe, BookOpen, Wallet } from 'lucide-react';
 
 const ContactUs: React.FC = () => {
   const telegramChannel = "https://t.me/hmis_96";
   const telegramBot = "https://t.me/hmis96_bot";
   const appUrl = "https://track-your-soul.vercel.app/";
+  const otherApps = [
+    { name: 'رفيق', desc: 'رحلة أعمق في صحبة القرآن', url: 'https://raficquran.vercel.app', host: 'raficquran.vercel.app', Icon: BookOpen },
+    { name: 'مصروفاتي', desc: 'متابعة المصروفات والميزانية', url: 'https://mywallet-beta-ten.vercel.app', host: 'mywallet-beta-ten.vercel.app', Icon: Wallet },
+  ];
 
   const handleShare = async () => {
     if (navigator.share) {
@@ -96,6 +100,27 @@ const ContactUs: React.FC = () => {
           <span>t.me/hmis96_bot</span>
         </div>
       </a>
+
+      {/* تطبيقاتنا الأخرى */}
+      <div className="space-y-3">
+        <h3 className="font-bold text-slate-800 header-font text-sm px-1">تطبيقات أخرى من نفس المطوّر</h3>
+        {otherApps.map(({ name, desc, url, host, Icon }) => (
+          <a key={url} href={url} target="_blank" rel="noopener noreferrer"
+            className="block bg-white rounded-3xl p-5 shadow-sm border border-slate-100 hover:border-emerald-300 transition-all group active:scale-[0.98]">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-4">
+                <div className="p-3 bg-emerald-50 rounded-2xl group-hover:bg-emerald-100 transition-colors"><Icon className="w-6 h-6 text-emerald-600" /></div>
+                <div>
+                  <h4 className="font-bold text-slate-800 header-font">{name}</h4>
+                  <p className="text-[10px] text-slate-400 font-bold header-font">{desc}</p>
+                </div>
+              </div>
+              <ExternalLink className="w-4 h-4 text-slate-300" />
+            </div>
+            <div className="mt-3 flex items-center gap-2 text-emerald-600 font-bold text-xs header-font bg-emerald-50/50 p-2 rounded-xl w-fit"><Globe className="w-3 h-3" /><span dir="ltr">{host}</span></div>
+          </a>
+        ))}
+      </div>
 
       <button 
         onClick={handleShare}
