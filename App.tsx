@@ -521,6 +521,11 @@ const App: React.FC = () => {
                 <div className="flex flex-col items-start min-w-0">
                   <h1 className="text-sm sm:text-base md:text-xl font-black header-font leading-tight whitespace-normal">إدارة العبادات والأوراد</h1>
                   <span className="text-[10px] sm:text-xs text-emerald-200 header-font font-bold truncate mt-0.5 opacity-80">مرحباً، {user.name}</span>
+                  {activeTab === 'dashboard' && (
+                    <a href="https://raficquran.vercel.app" target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-[10px] sm:text-xs font-black header-font text-amber-300 bg-white/10 border border-white/15 px-2.5 py-0.5 rounded-full hover:bg-white/20 transition-colors">
+                      اطّلع على تطبيق رفيق ↗
+                    </a>
+                  )}
                 </div>
               </div>
               <div className="flex items-center gap-1 shrink-0"><PWAInstallButton variant="header" /><button onClick={() => setActiveTab('guide')} className={`p-2.5 rounded-full transition-all border ${activeTab === 'guide' ? 'bg-amber-400 text-emerald-900 border-white' : 'bg-white/10 text-white/70 border-white/20'}`}><Lightbulb className="w-5 h-5" /></button><button onClick={() => { setNotificationsInitialTab(unreadUpdatesCount > 0 ? 'changelog' : 'reminders'); setActiveTab('notifications'); setHasNewNotifications(false); }} className={`p-2.5 rounded-full transition-all border relative ${activeTab === 'notifications' ? 'bg-yellow-400 text-emerald-900 border-white' : 'bg-white/10 text-white/70 border-white/20'}`} title={unreadUpdatesCount > 0 ? `${unreadUpdatesCount} تحديثات جديدة` : 'الإشعارات وسجل التحديثات'}><Bell className="w-5 h-5" />{(hasNewNotifications || unreadUpdatesCount > 0) && (<span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-rose-500 rounded-full border border-white animate-pulse"></span>)}</button></div>
