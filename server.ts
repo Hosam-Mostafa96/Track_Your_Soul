@@ -11,7 +11,7 @@ async function startServer() {
   app.use(express.json());
 
   // Initialize server-side Gemini client
-  const geminiApiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || "AIzaSyAiDu8oD5cquUJXTqyyKafHLlZ4UGA9Dl0";
+  const geminiApiKey = process.env.GEMINI_API_KEY || process.env.API_KEY;
   const ai = new GoogleGenAI({
     apiKey: geminiApiKey,
     httpOptions: {
