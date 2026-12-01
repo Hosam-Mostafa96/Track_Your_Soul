@@ -55,6 +55,7 @@ import { getIslamicDateString } from '../utils/prayerTimes';
 import { loadWeeklyGoalsConfig, calculateWeeklyGoalsProgress } from '../utils/weeklyGoals';
 import { WeeklyGoalsConfig } from '../types';
 import ShortfallReasons from './ShortfallReasons';
+import { AutoTargetResult } from '../utils/autoTarget';
 
 interface DashboardProps {
   log: DailyLog;
@@ -63,6 +64,10 @@ interface DashboardProps {
   onDateChange: (date: string) => void;
   targetScore: number;
   onTargetChange: (score: number) => void;
+  targetMode?: 'manual' | 'auto';
+  autoTarget?: AutoTargetResult;
+  onTargetModeChange?: (mode: 'manual' | 'auto') => void;
+  manualTarget?: number;
   onOpenSettings: () => void;
   books: Book[];
   onUpdateBook: (book: Book, pagesReadToday: number) => void;
@@ -78,12 +83,13 @@ interface DashboardProps {
 }
 
 const Dashboard: React.FC<DashboardProps> = ({ 
-  log, logs, weights, onDateChange, targetScore, onTargetChange, onOpenSettings,
+  log, logs, weights, onDateChange, targetScore, onTargetChange, targetMode = 'manual', autoTarget, onTargetModeChange, manualTarget, onOpenSettings,
   books, onUpdateBook, onSwitchTab, installPrompt, onClearInstallPrompt, onUpdateLog, user,
   onOpenWeeklyEvaluation, onOpenHifzTracker, onOpenWorshipMind, onOpenKaffarah
 }) => {
   const [showWeeklyCard, setShowWeeklyCard] = useState(false);
   const [isEditingTarget, setIsEditingTarget] = useState(false);
+  const [showAutoDetails, setShowAutoDetails] = useState(false);
   const [tempTarget, setTempTarget] = useState(targetScore.toString());
   const [readingInput, setReadingInput] = useState('');
   const [showiOSInstructions, setShowiOSInstructions] = useState(false);
@@ -802,6 +808,32 @@ const Dashboard: React.FC<DashboardProps> = ({
         <div className="w-full bg-slate-50 h-3 rounded-full overflow-hidden mb-2">
           <div className={`${currentTotalScore < 0 ? 'bg-rose-400' : 'bg-emerald-500'} h-full transition-all duration-1000`} style={{ width: `${Math.max(0, Math.min(progressPercent, 100))}%` }} />
         </div>
+        {onTargetModeChange && autoTarget && (
+          <div className="mb-3 space-y-2">
+            <div className="flex items-center gap-2 text-[10px] font-bold">
+              <span className="text-slate-400">الهدف:</span>
+              {(['manual', 'auto'] as const).map(m => (
+                <button key={m} type="button" onClick={() => onTargetModeChange(m)}
+                  className={`px-3 py-1 rounded-full border ${targetMode === m ? 'bg-emerald-500 text-white border-emerald-500' : 'bg-slate-50 text-slate-500 border-slate-100'}`}>
+                  {m === 'manual' ? `يدوي (${(manualTarget ?? targetScore).toLocaleString()})` : `تلقائي من أهدافك (${autoTarget.total.toLocaleString()})`}
+                </button>
+              ))}
+              <button type="button" onClick={() => setShowAutoDetails(v => !v)} className="text-slate-400 underline mr-auto">كيف يُحسب؟</button>
+            </div>
+            {showAutoDetails && (
+              <div className="bg-slate-50 rounded-xl p-3 text-[10px] font-bold text-slate-600 space-y-1">
+                {autoTarget.rows.map(r => (
+                  <div key={r.id} className="flex justify-between gap-2">
+                    <span>{r.title} ({(Math.round(r.perDayUnits * 10) / 10).toLocaleString()} {r.unit}/يوم × {r.pointsPerUnit.toLocaleString()})</span>
+                    <span>{r.points.toLocaleString()}</span>
+                  </div>
+                ))}
+                {autoTarget.skipped.length > 0 && <p className="text-slate-400">غير محسوبة (بلا وزن معروف): {autoTarget.skipped.join('، ')}</p>}
+                <p className="text-slate-400">الهدف الأسبوعي ÷ 7 × نقاط الوحدة من إعداداتك. القيام والضحى والوتر تقدير ({'30'} و{'15'} دقيقة). تعديل رقم الهدف يدويا يحوّل الوضع إلى يدوي.</p>
+              </div>
+            )}
+          </div>
+        )}
         <p className="text-[10px] text-slate-400 font-bold text-center">
           {currentTotalScore < 0 
             ? `عجز في الرصيد (${currentTotalScore.toLocaleString()} نقطة) - بادر بالتوبة والعمل الصالح لتعويضه`
