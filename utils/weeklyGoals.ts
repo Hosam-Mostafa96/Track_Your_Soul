@@ -918,6 +918,7 @@ export const loadWeeklyGoalsConfig = (): WeeklyGoalsConfig => {
 export const saveWeeklyGoalsConfig = (config: WeeklyGoalsConfig): void => {
   try {
     localStorage.setItem(WEEKLY_GOALS_STORAGE_KEY, JSON.stringify(config));
+    window.dispatchEvent(new Event('weekly-goals-updated'));
   } catch (err) {
     console.error('Error saving weekly goals config:', err);
   }
