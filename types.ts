@@ -188,6 +188,8 @@ export interface DailyLog {
     diseases: Record<string, string[]>; 
   };
   mood?: number; // 1 to 5
+  moodManual?: boolean; // true إذا اختار المستخدم الحالة بنفسه (وإلا تُقترح من نسبة السكور للهدف)
+  moodSigns?: string[]; // علامات الرضا والانشراح التي اختارها المستخدم
   shortfall?: { reasons: string[]; note?: string; perWorship?: Record<string, string> }; // أسباب التقصير (لا تؤثر على السكور)
   customSunnahIds: string[];
   duaIdsCompleted: string[];
