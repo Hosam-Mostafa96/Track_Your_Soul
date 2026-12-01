@@ -1,5 +1,6 @@
 
 import React, { useMemo, useState } from 'react';
+import ShortfallStats from './ShortfallStats';
 import { 
   BarChart3, 
   CheckCircle2, 
@@ -663,6 +664,8 @@ const Statistics: React.FC<StatisticsProps> = ({ user, logs, weights, books, las
         <div className="flex items-center justify-between mb-4"><div className="flex items-center gap-2"><Target className="w-4 h-4 text-emerald-500" /><h3 className="font-bold text-slate-700 text-xs header-font">توازن المحراب</h3></div></div>
         <div className="h-64 w-full"><ResponsiveContainer width="100%" height="100%"><RadarChart cx="50%" cy="50%" outerRadius="80%" data={radarData}><PolarGrid stroke="#f1f5f9" /><PolarAngleAxis dataKey="subject" tick={{ fill: '#64748b', fontSize: 10, fontWeight: 700, fontFamily: 'Cairo' }} /><PolarRadiusAxis angle={30} domain={[0, 100]} tick={false} axisLine={false} /><Radar name="الأداء" dataKey="A" stroke="#10b981" fill="#10b981" fillOpacity={0.4} /></RadarChart></ResponsiveContainer></div>
       </div>
+
+      <ShortfallStats logs={logs} />
 
       {/* مودال بطاقة الإنجاز الأسبوعي */}
       <WeeklyCardModal
