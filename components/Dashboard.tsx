@@ -54,6 +54,7 @@ import { SeasonalModeWidget } from './SeasonalModeWidget';
 import { getIslamicDateString } from '../utils/prayerTimes';
 import { loadWeeklyGoalsConfig, calculateWeeklyGoalsProgress } from '../utils/weeklyGoals';
 import { WeeklyGoalsConfig } from '../types';
+import ShortfallReasons from './ShortfallReasons';
 
 interface DashboardProps {
   log: DailyLog;
@@ -807,6 +808,9 @@ const Dashboard: React.FC<DashboardProps> = ({
             : `لقد أنجزت ${Math.round(progressPercent)}% من هدفك الروحي`}
         </p>
       </div>
+
+      {/* 2.2 أسباب التقصير */}
+      <ShortfallReasons log={log} score={currentTotalScore} target={targetScore} onUpdateLog={onUpdateLog} />
 
       {/* 2.5 الأهداف الأسبوعية المخصصة */}
       <WeeklyGoalsDashboardCard
