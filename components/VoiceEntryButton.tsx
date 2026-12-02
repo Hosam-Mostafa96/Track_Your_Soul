@@ -1,6 +1,7 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, Loader2 } from 'lucide-react';
-import { auth } from '../firebase';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth, signInWithGoogle } from '../firebase';
 
 interface Props {
   onApply: (updates: any, transcript: string) => void;
@@ -17,6 +18,29 @@ const VoiceEntryButton: React.FC<Props> = ({ onApply }) => {
   const [transcript, setTranscript] = useState('');
   const [error, setError] = useState('');
   const recognitionRef = useRef<any>(null);
+  // The app's own profile is local; the voice endpoint needs a Firebase (Google) sign-in.
+  const [signedIn, setSignedIn] = useState<boolean>(!!auth.currentUser);
+
+  useEffect(() => onAuthStateChanged(auth, (u) => setSignedIn(!!u)), []);
+
+  // Sign-in opens a popup, which must start from a tap. After it succeeds the
+  // user taps again to record (speech recognition also needs its own tap).
+  const handleMainClick = async () => {
+    if (phase === 'listening') {
+      stopListening();
+      return;
+    }
+    if (!auth.currentUser) {
+      setError('');
+      try {
+        await signInWithGoogle();
+      } catch {
+        setError('تعذر تسجيل الدخول بجوجل. حاول مرة أخرى.');
+      }
+      return;
+    }
+    startListening();
+  };
 
   const supported = typeof window !== 'undefined' &&
     ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
@@ -55,7 +79,7 @@ const VoiceEntryButton: React.FC<Props> = ({ onApply }) => {
       try {
         const user = auth.currentUser;
         if (!user) {
-          setError('سجل الدخول أولاً لاستخدام الإدخال الصوتي.');
+          setError('سجل الدخول بجوجل أولاً لاستخدام الإدخال الصوتي، ثم اضغط على الزر وتحدث.');
           setPhase('idle');
           return;
         }
@@ -90,7 +114,7 @@ const VoiceEntryButton: React.FC<Props> = ({ onApply }) => {
     <div className="bg-white rounded-3xl p-4 shadow-sm border border-slate-100">
       <div className="flex items-center gap-3">
         <button
-          onClick={phase === 'listening' ? stopListening : startListening}
+          onClick={handleMainClick}
           disabled={phase === 'processing'}
           className={`flex items-center justify-center w-12 h-12 rounded-2xl transition-all ${
             phase === 'listening'
@@ -110,7 +134,9 @@ const VoiceEntryButton: React.FC<Props> = ({ onApply }) => {
               ? 'تحدث الآن… مثال: صليت الفجر جماعة وقرأت ربعين'
               : phase === 'processing'
                 ? 'جاري تحليل العبارة…'
-                : 'اضغط وتحدث عن عباداتك اليوم ليتم تسجيلها تلقائياً'}
+                : signedIn
+                  ? 'اضغط وتحدث عن عباداتك اليوم ليتم تسجيلها تلقائياً'
+                  : 'اضغط لتسجيل الدخول بجوجل (مرة واحدة) ثم اضغط مرة أخرى وتحدث'}
           </p>
         </div>
       </div>
@@ -123,3 +149,4 @@ const VoiceEntryButton: React.FC<Props> = ({ onApply }) => {
 };
 
 export default VoiceEntryButton;
+
