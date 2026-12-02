@@ -147,12 +147,37 @@ export default async function handler(req: any, res: any) {
     نص المستخدم: "${transcript.replace(/"/g, '\\"')}"
   `;
 
+  // Speed: this is a short extraction task, so use the fastest current model
+  // (gemini-3.5-flash-lite: minimal thinking by default, per Google's thinking docs)
+  // and cap each attempt, falling back to a second model instead of waiting long.
+  const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash'];
+  const ATTEMPT_TIMEOUT_MS = 12_000;
+
+  const callModel = (model: string) =>
+    Promise.race([
+      ai.models.generateContent({
+        model,
+        contents: prompt,
+        config: { responseMimeType: 'application/json' },
+      }),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error(`timeout after ${ATTEMPT_TIMEOUT_MS}ms (${model})`)), ATTEMPT_TIMEOUT_MS)
+      ),
+    ]);
+
   try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash',
-      contents: prompt,
-      config: { responseMimeType: 'application/json' },
-    });
+    let response: any = null;
+    let lastError: unknown = null;
+    for (const model of MODELS) {
+      try {
+        response = await callModel(model);
+        break;
+      } catch (err) {
+        lastError = err;
+        console.error(`parse-voice: ${model} failed`, err);
+      }
+    }
+    if (!response) throw lastError || new Error('no response');
 
     const responseText = response.text || '';
     const cleanJsonStr = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
@@ -164,3 +189,4 @@ export default async function handler(req: any, res: any) {
     res.status(500).json({ error: 'حدث خطأ غير متوقع أثناء معالجة العبارة على الخادم.' });
   }
 }
+
