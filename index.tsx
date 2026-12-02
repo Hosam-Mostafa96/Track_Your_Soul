@@ -4,6 +4,7 @@ import ReactDOM from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App';
 import { applyAccentColor, getStoredAccentColor } from './utils/accentTheme';
+import { startPushActivitySync } from './utils/pushActivity';
 
 applyAccentColor(getStoredAccentColor(), false);
 
@@ -28,3 +29,6 @@ if ('serviceWorker' in navigator) {
     }
   });
 }
+
+// مزامنة آخر يوم تسجيل مع خادم الإشعارات (لتنبيه عدم التسجيل)
+startPushActivitySync();
