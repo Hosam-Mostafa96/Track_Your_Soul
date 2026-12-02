@@ -34,6 +34,8 @@ import { arSA as ar } from 'date-fns/locale';
 
 import { DailyLog, PrayerName, TranquilityLevel, JihadFactor, AppWeights, User, Book } from './types';
 import { calculateTotalScore, isSinOrAccountabilityActivity } from './utils/scoring';
+import { computeStreakStats, getNewlyUnlockedBadges, BadgeDefinition } from './utils/badges';
+import BadgeCelebrationModal from './components/BadgeCelebrationModal';
 import { DEFAULT_WEIGHTS, GOOGLE_STATS_API } from './constants';
 import Dashboard from './components/Dashboard';
 import DailyEntry from './DailyEntry';
@@ -107,6 +109,12 @@ const App: React.FC = () => {
   type Tab = 'dashboard' | 'tasks' | 'fortress' | 'entry' | 'athkar' | 'forty' | 'heart' | 'leaderboard' | 'timer' | 'subha' | 'quran' | 'library' | 'stats' | 'notes' | 'profile' | 'history' | 'contact' | 'guide' | 'notifications';
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
   const [logs, setLogs] = useState<Record<string, DailyLog>>({});
+
+  // احتفالات الإنجاز: وسام جديد أو بلوغ الهدف اليومي — تظهر فور التسجيل في نفس الصفحة
+  const [badgeCelebration, setBadgeCelebration] = useState<BadgeDefinition | null>(null);
+  const [targetCelebration, setTargetCelebration] = useState(false);
+  const prevStreakRef = useRef<number | null>(null);
+  const prevDayScoreRef = useRef<{ date: string; score: number } | null>(null);
   const [books, setBooks] = useState<Book[]>([]);
   const [currentDate, setCurrentDate] = useState(getIslamicDateString());
   const [manualTarget, setTargetScore] = useState(13500);
@@ -282,6 +290,28 @@ const App: React.FC = () => {
       return newLogs;
     });
   }, []);
+
+  // رصد فتح وسام جديد فور تحديث السجل — الاحتفال يظهر مكان المستخدم (صفحة التسجيل)
+  useEffect(() => {
+    const stats = computeStreakStats(logs, weights);
+    if (prevStreakRef.current !== null && stats.maxConsecutive > prevStreakRef.current) {
+      const newlyUnlocked = getNewlyUnlockedBadges(prevStreakRef.current, stats.maxConsecutive);
+      if (newlyUnlocked.length > 0) {
+        setBadgeCelebration(newlyUnlocked[newlyUnlocked.length - 1]);
+      }
+    }
+    prevStreakRef.current = stats.maxConsecutive;
+  }, [logs, weights]);
+
+  // رصد بلوغ الهدف اليومي لأول مرة في اليوم المعروض
+  useEffect(() => {
+    const dayScore = calculateTotalScore(logs[currentDate], weights);
+    const prev = prevDayScoreRef.current;
+    if (prev && prev.date === currentDate && prev.score < targetScore && dayScore >= targetScore) {
+      setTargetCelebration(true);
+    }
+    prevDayScoreRef.current = { date: currentDate, score: dayScore };
+  }, [logs, currentDate, weights, targetScore]);
 
   const handleAddBook = (title: string, totalPages: number) => {
     const newBook: Book = {
@@ -697,6 +727,16 @@ const App: React.FC = () => {
         </div>
       )}
 
+      {/* احتفال فتح وسام جديد — يظهر فور التسجيل في نفس الصفحة */}
+      {badgeCelebration && (
+        <BadgeCelebrationModal badge={badgeCelebration} onClose={() => setBadgeCelebration(null)} />
+      )}
+
+      {/* احتفال بلوغ الهدف اليومي — يظهر فور الوصول للهدف */}
+      {targetCelebration && (
+        <BadgeCelebrationModal isTarget targetScore={targetScore} onClose={() => setTargetCelebration(false)} />
+      )}
+
       {/* نافذة كفارات تأديب النفس بالطاعات البديلة */}
       {showKaffarahModal && (
         <div
@@ -715,3 +755,4 @@ const App: React.FC = () => {
 };
 
 export default App;
+
