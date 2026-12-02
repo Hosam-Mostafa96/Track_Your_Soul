@@ -36,6 +36,7 @@ import { DailyLog, PrayerName, TranquilityLevel, JihadFactor, AppWeights, User, 
 import { calculateTotalScore, isSinOrAccountabilityActivity } from './utils/scoring';
 import { computeStreakStats, getNewlyUnlockedBadges, BadgeDefinition } from './utils/badges';
 import BadgeCelebrationModal from './components/BadgeCelebrationModal';
+import { DAILY_BADGES, DailyBadgeInfo, getDailyBadgeStates } from './utils/dailyBadges';
 import { DEFAULT_WEIGHTS, GOOGLE_STATS_API } from './constants';
 import Dashboard from './components/Dashboard';
 import DailyEntry from './DailyEntry';
@@ -113,6 +114,8 @@ const App: React.FC = () => {
   // احتفالات الإنجاز: وسام جديد أو بلوغ الهدف اليومي — تظهر فور التسجيل في نفس الصفحة
   const [badgeCelebration, setBadgeCelebration] = useState<BadgeDefinition | null>(null);
   const [targetCelebration, setTargetCelebration] = useState(false);
+  const [dailyBadgeCelebration, setDailyBadgeCelebration] = useState<DailyBadgeInfo | null>(null);
+  const prevDailyBadgesRef = useRef<{ date: string; states: Record<string, boolean> } | null>(null);
   const prevStreakRef = useRef<number | null>(null);
   const prevDayScoreRef = useRef<{ date: string; score: number } | null>(null);
   const [books, setBooks] = useState<Book[]>([]);
@@ -302,6 +305,17 @@ const App: React.FC = () => {
     }
     prevStreakRef.current = stats.maxConsecutive;
   }, [logs, weights]);
+
+  // رصد تفعّل وسام من «أوسمة الأبرار اليوم» فور التسجيل — الاحتفال في نفس الصفحة
+  useEffect(() => {
+    const states = getDailyBadgeStates(logs[currentDate]);
+    const prev = prevDailyBadgesRef.current;
+    if (prev && prev.date === currentDate) {
+      const unlocked = DAILY_BADGES.find(b => states[b.id] && !prev.states[b.id]);
+      if (unlocked) setDailyBadgeCelebration(unlocked);
+    }
+    prevDailyBadgesRef.current = { date: currentDate, states };
+  }, [logs, currentDate]);
 
   // رصد بلوغ الهدف اليومي لأول مرة في اليوم المعروض
   useEffect(() => {
@@ -730,6 +744,11 @@ const App: React.FC = () => {
       {/* احتفال فتح وسام جديد — يظهر فور التسجيل في نفس الصفحة */}
       {badgeCelebration && (
         <BadgeCelebrationModal badge={badgeCelebration} onClose={() => setBadgeCelebration(null)} />
+      )}
+
+      {/* احتفال تفعّل وسام من أوسمة الأبرار اليوم */}
+      {dailyBadgeCelebration && (
+        <BadgeCelebrationModal dailyBadge={dailyBadgeCelebration} onClose={() => setDailyBadgeCelebration(null)} />
       )}
 
       {/* احتفال بلوغ الهدف اليومي — يظهر فور الوصول للهدف */}
