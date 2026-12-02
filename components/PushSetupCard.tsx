@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BellRing } from 'lucide-react';
 import { ScheduledReminder } from '../types';
+import { getNudgeEnabled, setNudgeEnabled, syncPushActivity } from '../utils/pushActivity';
 import { PushState, getPushState, enablePush, disablePush, syncPushReminders } from '../utils/pushManager';
 
 interface PushSetupCardProps {
@@ -12,6 +13,14 @@ const PushSetupCard: React.FC<PushSetupCardProps> = ({ reminders }) => {
   const [state, setState] = useState<PushState>('disabled');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
+  const [nudge, setNudge] = useState(getNudgeEnabled());
+
+  const toggleNudge = () => {
+    const next = !nudge;
+    setNudge(next);
+    setNudgeEnabled(next);
+    syncPushActivity(true);
+  };
 
   useEffect(() => { getPushState().then(setState); }, []);
 
@@ -66,6 +75,12 @@ const PushSetupCard: React.FC<PushSetupCardProps> = ({ reminders }) => {
         <button onClick={handleEnable} disabled={busy} className="w-full py-3 rounded-2xl bg-gradient-to-l from-emerald-600 to-teal-600 text-white font-black header-font text-sm shadow active:scale-95 transition-all disabled:opacity-50">
           {busy ? 'جارٍ التفعيل…' : 'تفعيل إشعارات التذكير'}
         </button>
+      )}
+      {state === 'enabled' && (
+        <label className="flex items-center justify-between gap-3 bg-slate-50 rounded-2xl px-4 py-3 cursor-pointer">
+          <span className="text-xs font-bold text-slate-700 leading-relaxed">نبّهني الساعة 9 مساءً إن لم أسجّل شيئًا اليوم</span>
+          <input type="checkbox" checked={nudge} onChange={toggleNudge} className="w-5 h-5 accent-emerald-600" />
+        </label>
       )}
       {note && <p className="text-[11px] font-bold text-amber-700 leading-relaxed">{note}</p>}
     </div>
