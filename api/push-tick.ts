@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 import { redis, sendPush, localNow } from './_push.js';
 
+const NUDGE_MINUTES = 21 * 60; // 21:00
+const NUDGE_MAX_STREAK = 7;    // يتوقف بعد 7 أيام متتالية دون استجابة حتى لا يزعج
+
 // يُستدعى كل دقيقة من خدمة cron خارجية، ويرسل التذكيرات المستحقة
 export default async function handler(req: any, res: any) {
   const secret = process.env.CRON_SECRET || '';
@@ -19,6 +22,23 @@ export default async function handler(req: any, res: any) {
       const rec = JSON.parse(raw);
       checked++;
       const now = localNow(rec.tz);
+      // تنبيه عدم التسجيل: الساعة 9 مساءً بتوقيت المستخدم، مرة واحدة يوميًا، إن لم يسجّل شيئًا اليوم
+      if (rec.nudge !== false && now.minutes >= NUDGE_MINUTES && now.minutes - NUDGE_MINUTES <= 3 && rec.lastLogDate !== now.date) {
+        const cnt = parseInt((await redis('GET', `push:nudgecnt:${id}`)) || '0', 10);
+        const firstNudge = cnt < NUDGE_MAX_STREAK
+          ? await redis('SET', `push:nudge:${id}:${now.date}`, '1', 'NX', 'EX', 172800)
+          : null;
+        if (firstNudge === 'OK') {
+          const status = await sendPush(rec.sub, { title: 'أوراد 🌙', body: 'لم تسجّل عباداتك اليوم. ادخل وسجّل ولو القليل، فالقليل الدائم أحب إلى الله.', tag: 'inactivity', url: '/' });
+          if (status === 404 || status === 410) {
+            await redis('SREM', 'push:subs', id);
+            await redis('DEL', `push:sub:${id}`);
+            removed++;
+            continue;
+          }
+          if (status >= 200 && status < 300) { sent++; await redis('INCR', `push:nudgecnt:${id}`); await redis('EXPIRE', `push:nudgecnt:${id}`, 2592000); }
+        }
+      }
       for (const r of rec.reminders || []) {
         if (!r.enabled || !(r.daysOfWeek || []).includes(now.dow)) continue;
         const [h, m] = String(r.time).split(':').map(Number);
