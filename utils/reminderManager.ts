@@ -324,7 +324,8 @@ export const getStoredReminders = (): ScheduledReminder[] => {
       return DEFAULT_SCHEDULED_REMINDERS;
     }
     const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
+    // قائمة فارغة مسموحة: المستخدم قد يحذف كل التذكيرات بنفسه
+    if (Array.isArray(parsed)) {
       return parsed;
     }
     return DEFAULT_SCHEDULED_REMINDERS;
