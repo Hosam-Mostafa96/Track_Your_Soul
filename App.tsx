@@ -106,6 +106,22 @@ const INITIAL_LOG = (date: string): DailyLog => ({
   tadabburNotes: []
 });
 
+// ذاكرة دائمة للاحتفالات التي ظهرت: كل وسام يُحتفل به مرة واحدة فقط (والوسام اليومي وبلوغ الهدف مرة في اليوم)
+const CELEBRATIONS_KEY = 'worship_celebrations_seen';
+// يرجع true إذا لم يُحتفل بهذا المفتاح من قبل، ويسجله فورًا
+const markCelebrationSeen = (key: string): boolean => {
+  try {
+    const raw = localStorage.getItem(CELEBRATIONS_KEY);
+    const list: string[] = raw ? JSON.parse(raw) : [];
+    if (list.includes(key)) return false;
+    list.push(key);
+    localStorage.setItem(CELEBRATIONS_KEY, JSON.stringify(list.slice(-300)));
+    return true;
+  } catch (e) {
+    return true;
+  }
+};
+
 const App: React.FC = () => {
   type Tab = 'dashboard' | 'tasks' | 'fortress' | 'entry' | 'athkar' | 'forty' | 'heart' | 'leaderboard' | 'timer' | 'subha' | 'quran' | 'library' | 'stats' | 'notes' | 'profile' | 'history' | 'contact' | 'guide' | 'notifications';
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
@@ -118,6 +134,8 @@ const App: React.FC = () => {
   const prevDailyBadgesRef = useRef<{ date: string; states: Record<string, boolean> } | null>(null);
   const prevStreakRef = useRef<number | null>(null);
   const prevDayScoreRef = useRef<{ date: string; score: number } | null>(null);
+  // لا نرصد الأوسمة إلا بعد تحميل السجل من الجهاز، حتى لا يُحسب التحميل نفسه كفتح وسام جديد
+  const [logsHydrated, setLogsHydrated] = useState(false);
   const [books, setBooks] = useState<Book[]>([]);
   const [currentDate, setCurrentDate] = useState(getIslamicDateString());
   const [manualTarget, setTargetScore] = useState(13500);
@@ -217,6 +235,7 @@ const App: React.FC = () => {
       } catch (e) { return fallback; }
     };
     setLogs(safeLoad('worship_logs', {}));
+    setLogsHydrated(true);
     setBooks(safeLoad('worship_books', []));
     setTargetScore(safeLoad('worship_target', 13500));
     setTargetMode(localStorage.getItem('worship_target_mode') === 'auto' ? 'auto' : 'manual');
@@ -296,36 +315,40 @@ const App: React.FC = () => {
 
   // رصد فتح وسام جديد فور تحديث السجل — الاحتفال يظهر مكان المستخدم (صفحة التسجيل)
   useEffect(() => {
+    if (!logsHydrated) return;
     const stats = computeStreakStats(logs, weights);
     if (prevStreakRef.current !== null && stats.maxConsecutive > prevStreakRef.current) {
       const newlyUnlocked = getNewlyUnlockedBadges(prevStreakRef.current, stats.maxConsecutive);
-      if (newlyUnlocked.length > 0) {
-        setBadgeCelebration(newlyUnlocked[newlyUnlocked.length - 1]);
+      const unseen = newlyUnlocked.filter(b => markCelebrationSeen('streak:' + b.id));
+      if (unseen.length > 0) {
+        setBadgeCelebration(unseen[unseen.length - 1]);
       }
     }
     prevStreakRef.current = stats.maxConsecutive;
-  }, [logs, weights]);
+  }, [logs, weights, logsHydrated]);
 
   // رصد تفعّل وسام من «أوسمة الأبرار اليوم» فور التسجيل — الاحتفال في نفس الصفحة
   useEffect(() => {
+    if (!logsHydrated) return;
     const states = getDailyBadgeStates(logs[currentDate]);
     const prev = prevDailyBadgesRef.current;
     if (prev && prev.date === currentDate) {
-      const unlocked = DAILY_BADGES.find(b => states[b.id] && !prev.states[b.id]);
+      const unlocked = DAILY_BADGES.find(b => states[b.id] && !prev.states[b.id] && markCelebrationSeen('daily:' + currentDate + ':' + b.id));
       if (unlocked) setDailyBadgeCelebration(unlocked);
     }
     prevDailyBadgesRef.current = { date: currentDate, states };
-  }, [logs, currentDate]);
+  }, [logs, currentDate, logsHydrated]);
 
   // رصد بلوغ الهدف اليومي لأول مرة في اليوم المعروض
   useEffect(() => {
+    if (!logsHydrated) return;
     const dayScore = calculateTotalScore(logs[currentDate], weights);
     const prev = prevDayScoreRef.current;
-    if (prev && prev.date === currentDate && prev.score < targetScore && dayScore >= targetScore) {
+    if (prev && prev.date === currentDate && prev.score < targetScore && dayScore >= targetScore && markCelebrationSeen('target:' + currentDate)) {
       setTargetCelebration(true);
     }
     prevDayScoreRef.current = { date: currentDate, score: dayScore };
-  }, [logs, currentDate, weights, targetScore]);
+  }, [logs, currentDate, weights, targetScore, logsHydrated]);
 
   const handleAddBook = (title: string, totalPages: number) => {
     const newBook: Book = {
