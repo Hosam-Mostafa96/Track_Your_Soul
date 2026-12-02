@@ -121,6 +121,13 @@ export const ScheduledRemindersManager: React.FC<ScheduledRemindersManagerProps>
     }
   };
 
+  // الحذف قرار المستخدم: نسأله قبل الحذف، ويمكنه استعادة الافتراضي من زر الاستعادة
+  const confirmDelete = (reminder: ScheduledReminder) => {
+    if (typeof window !== 'undefined' && !window.confirm(`حذف تذكير «${reminder.title}»؟`)) return;
+    onDeleteReminder(reminder.id);
+    setActiveEditingId(prev => (prev === reminder.id ? null : prev));
+  };
+
   const handleCreateCustom = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
@@ -186,7 +193,7 @@ export const ScheduledRemindersManager: React.FC<ScheduledRemindersManagerProps>
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 w-full max-w-full min-w-0">
       {/* 1. بطاقة إذن الإشعارات وحالتها في المتصفح */}
       <div className={`rounded-3xl p-5 sm:p-6 border transition-all ${
         permissionStatus === 'granted'
@@ -403,8 +410,8 @@ export const ScheduledRemindersManager: React.FC<ScheduledRemindersManagerProps>
       )}
 
       {/* 3. شريط التحكم وزر إضافة تذكير جديد */}
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div>
+      <div className="flex items-center justify-between gap-2 flex-wrap min-w-0">
+        <div className="min-w-0 max-w-full">
           <h3 className="text-lg font-black text-slate-800 header-font">
             مواعيد التذكيرات اليومية
           </h3>
@@ -413,7 +420,7 @@ export const ScheduledRemindersManager: React.FC<ScheduledRemindersManagerProps>
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
             onClick={onResetToDefaults}
@@ -435,14 +442,20 @@ export const ScheduledRemindersManager: React.FC<ScheduledRemindersManagerProps>
       </div>
 
       {/* 4. قائمة التذكيرات المجدولة */}
-      <div className="space-y-3">
+      <div className="space-y-3 min-w-0">
+        {reminders.length === 0 && (
+          <div className="bg-white rounded-3xl p-6 border border-dashed border-slate-300 text-center space-y-2">
+            <p className="text-sm font-black text-slate-700 header-font">لا توجد تذكيرات الآن</p>
+            <p className="text-xs text-slate-400 font-bold">أضف تذكيرًا مخصصًا، أو استعد المواعيد الافتراضية من زر الاستعادة.</p>
+          </div>
+        )}
         {reminders.map(reminder => {
           const isExpanded = activeEditingId === reminder.id;
 
           return (
             <div
               key={reminder.id}
-              className={`bg-white rounded-3xl p-4 sm:p-5 border transition-all ${
+              className={`bg-white rounded-3xl p-4 sm:p-5 border transition-all min-w-0 max-w-full ${
                 reminder.enabled
                   ? 'border-slate-200 shadow-xs hover:border-emerald-300'
                   : 'border-slate-100 bg-slate-50/60 opacity-70'
@@ -450,8 +463,8 @@ export const ScheduledRemindersManager: React.FC<ScheduledRemindersManagerProps>
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 {/* الأيقونة والنصوص */}
-                <div className="flex items-start sm:items-center gap-3.5 flex-1 min-w-0">
-                  <div className="p-3 bg-slate-50 rounded-2xl shrink-0 border border-slate-100">
+                <div className="flex items-start sm:items-center gap-3 flex-1 min-w-0">
+                  <div className="p-2.5 bg-slate-50 rounded-2xl shrink-0 border border-slate-100">
                     {getCategoryIcon(reminder.category)}
                   </div>
 
@@ -475,16 +488,16 @@ export const ScheduledRemindersManager: React.FC<ScheduledRemindersManagerProps>
                 </div>
 
                 {/* التحكم بالوقت والأيام والتفعيل */}
-                <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                <div className="flex items-center justify-between sm:justify-end gap-1.5 sm:gap-3 flex-wrap min-w-0 max-w-full sm:shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
                   {/* محدد الوقت */}
-                  <div className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200/80 px-3 py-1.5 rounded-2xl transition-all border border-slate-200/60">
+                  <div className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200/80 px-2.5 py-1.5 rounded-2xl transition-all border border-slate-200/60 min-w-0 basis-full min-[420px]:basis-auto justify-center min-[420px]:justify-start">
                     <Clock className="w-3.5 h-3.5 text-slate-500" />
                     <input
                       type="time"
                       value={reminder.time}
                       onChange={e => onUpdateReminder(reminder.id, { time: e.target.value })}
                       disabled={!reminder.enabled}
-                      className="bg-transparent text-sm font-black font-mono text-slate-800 focus:outline-none cursor-pointer disabled:opacity-50"
+                      className="bg-transparent text-sm font-black font-mono text-slate-800 focus:outline-none cursor-pointer disabled:opacity-50 min-w-0"
                     />
                   </div>
 
@@ -521,6 +534,17 @@ export const ScheduledRemindersManager: React.FC<ScheduledRemindersManagerProps>
                     {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                   </button>
 
+                  {/* حذف التذكير (أي تذكير، افتراضي أو مخصص) */}
+                  <button
+                    type="button"
+                    onClick={() => confirmDelete(reminder)}
+                    title="حذف هذا التذكير"
+                    aria-label="حذف هذا التذكير"
+                    className="p-2 text-slate-400 hover:text-rose-600 bg-slate-50 hover:bg-rose-50 rounded-xl transition-all"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+
                   {/* التبديل تفعيل / إيقاف */}
                   <button
                     type="button"
@@ -541,6 +565,18 @@ export const ScheduledRemindersManager: React.FC<ScheduledRemindersManagerProps>
               {/* قسم تفاصيل الأيام ونصوص الرسالة عند التوسيع */}
               {isExpanded && (
                 <div className="mt-4 pt-4 border-t border-slate-100 space-y-3 animate-in fade-in duration-200">
+                  <div>
+                    <label className="text-xs font-black text-slate-600 header-font block mb-1">
+                      عنوان التذكير:
+                    </label>
+                    <input
+                      type="text"
+                      value={reminder.title}
+                      onChange={e => onUpdateReminder(reminder.id, { title: e.target.value })}
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-xs text-slate-700 font-bold focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
                   <div>
                     <label className="text-xs font-black text-slate-600 header-font block mb-1.5">
                       أيام التكرار الأسبوعي:
@@ -578,11 +614,11 @@ export const ScheduledRemindersManager: React.FC<ScheduledRemindersManagerProps>
                     />
                   </div>
 
-                  {reminder.isCustom && (
+                  {(
                     <div className="flex justify-end pt-1">
                       <button
                         type="button"
-                        onClick={() => onDeleteReminder(reminder.id)}
+                        onClick={() => confirmDelete(reminder)}
                         className="text-xs font-black text-rose-600 hover:text-rose-700 flex items-center gap-1 p-1 hover:bg-rose-50 rounded-lg transition-all"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
