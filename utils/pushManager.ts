@@ -1,4 +1,5 @@
 import { ScheduledReminder } from '../types';
+import { computeLastLogDate, getNudgeEnabled } from './pushActivity';
 
 export type PushState = 'unsupported' | 'denied' | 'enabled' | 'disabled';
 
@@ -31,7 +32,7 @@ const postSubscription = async (sub: PushSubscription, reminders: ScheduledRemin
   const res = await fetch('/api/push-subscribe', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ subscription: sub.toJSON(), reminders: toPayload(reminders), tz })
+    body: JSON.stringify({ subscription: sub.toJSON(), reminders: toPayload(reminders), tz, lastLogDate: computeLastLogDate(), nudge: getNudgeEnabled() })
   });
   return res.ok;
 };
