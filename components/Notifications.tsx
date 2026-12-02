@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import PushSetupCard from './PushSetupCard';
 import {
   Bell,
   ChevronRight,
@@ -188,6 +189,8 @@ const Notifications: React.FC<NotificationsProps> = ({
 
       {/* محتوى التبويب */}
       {activeTab === 'reminders' ? (
+        <>
+          <PushSetupCard reminders={manager.reminders} />
         <ScheduledRemindersManager
           reminders={manager.reminders}
           permissionStatus={manager.permissionStatus}
@@ -205,6 +208,7 @@ const Notifications: React.FC<NotificationsProps> = ({
           onOpenInStandalone={manager.openInStandalone}
           onRefreshPermissions={manager.refreshPermissions}
         />
+        </>
       ) : (
         /* قائمة سجل التحديثات الشامل */
         <div className="space-y-4">
@@ -350,3 +354,4 @@ const Notifications: React.FC<NotificationsProps> = ({
 };
 
 export default Notifications;
+

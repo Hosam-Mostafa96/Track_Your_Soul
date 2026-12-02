@@ -1,0 +1,43 @@
+import crypto from 'node:crypto';
+import { redis, sendPush, localNow } from './_push.js';
+
+// يُستدعى كل دقيقة من خدمة cron خارجية، ويرسل التذكيرات المستحقة
+export default async function handler(req: any, res: any) {
+  const secret = process.env.CRON_SECRET || '';
+  const given = String(req.headers?.authorization || '');
+  const expected = `Bearer ${secret}`;
+  const ok = secret.length >= 16 && given.length === expected.length &&
+    crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+  if (!ok) return res.status(401).json({ error: 'unauthorized' });
+
+  let sent = 0, removed = 0, checked = 0;
+  try {
+    const ids: string[] = (await redis('SMEMBERS', 'push:subs')) || [];
+    for (const id of ids) {
+      const raw = await redis('GET', `push:sub:${id}`);
+      if (!raw) { await redis('SREM', 'push:subs', id); continue; }
+      const rec = JSON.parse(raw);
+      checked++;
+      const now = localNow(rec.tz);
+      for (const r of rec.reminders || []) {
+        if (!r.enabled || !(r.daysOfWeek || []).includes(now.dow)) continue;
+        const [h, m] = String(r.time).split(':').map(Number);
+        const diff = now.minutes - (h * 60 + m);
+        if (diff < 0 || diff > 3) continue; // نافذة 3 دقائق لتحمّل تأخر الـ cron
+        const first = await redis('SET', `push:sent:${id}:${r.id}:${now.date}`, '1', 'NX', 'EX', 172800);
+        if (first !== 'OK') continue;
+        const status = await sendPush(rec.sub, { title: `⏰ تذكير: ${r.title}`, body: r.message, tag: r.id, url: '/' });
+        if (status === 404 || status === 410) {
+          await redis('SREM', 'push:subs', id);
+          await redis('DEL', `push:sub:${id}`);
+          removed++;
+          break;
+        }
+        if (status >= 200 && status < 300) sent++;
+      }
+    }
+    return res.status(200).json({ ok: true, checked, sent, removed });
+  } catch (e: any) {
+    return res.status(500).json({ error: String(e?.message || 'error') });
+  }
+}
