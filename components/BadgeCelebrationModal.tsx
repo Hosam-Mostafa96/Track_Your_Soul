@@ -2,9 +2,11 @@ import React, { useEffect } from 'react';
 import { Trophy, Target, X } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { BadgeDefinition } from '../utils/badges';
+import { DailyBadgeInfo } from '../utils/dailyBadges';
 
 interface BadgeCelebrationModalProps {
   badge?: BadgeDefinition | null;
+  dailyBadge?: DailyBadgeInfo | null;
   isTarget?: boolean;
   targetScore?: number;
   onClose: () => void;
@@ -32,14 +34,14 @@ const fireCelebrationConfetti = () => {
 };
 
 // احتفال فوري يظهر مكان المستخدم (صفحة التسجيل) عند فتح وسام جديد أو بلوغ الهدف اليومي
-const BadgeCelebrationModal: React.FC<BadgeCelebrationModalProps> = ({ badge, isTarget = false, targetScore, onClose }) => {
+const BadgeCelebrationModal: React.FC<BadgeCelebrationModalProps> = ({ badge, dailyBadge, isTarget = false, targetScore, onClose }) => {
   useEffect(() => {
     fireCelebrationConfetti();
   }, []);
 
-  if (!isTarget && !badge) return null;
+  if (!isTarget && !badge && !dailyBadge) return null;
 
-  const tierGradient = badge ? TIER_GRADIENTS[badge.tier] : 'from-emerald-400 to-emerald-600';
+  const tierGradient = badge ? TIER_GRADIENTS[badge.tier] : dailyBadge ? dailyBadge.color : 'from-emerald-400 to-emerald-600';
 
   return (
     <div
@@ -66,6 +68,12 @@ const BadgeCelebrationModal: React.FC<BadgeCelebrationModalProps> = ({ badge, is
             {targetScore ? (
               <p className="text-[11px] font-bold text-slate-500">أتممت {targetScore.toLocaleString('en-US')} نقطة مستهدفة — تقبل الله منك وجعلها في ميزان حسناتك</p>
             ) : null}
+          </div>
+        ) : dailyBadge ? (
+          <div className="space-y-1.5">
+            <h2 className="text-xl font-black text-slate-800 header-font">ما شاء الله! تفعّل وسام اليوم 🎉</h2>
+            <p className="text-base font-black text-emerald-700 header-font">{dailyBadge.title}</p>
+            <p className="text-[11px] font-bold text-slate-500 leading-relaxed">{dailyBadge.desc}</p>
           </div>
         ) : badge ? (
           <>
