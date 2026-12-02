@@ -15,7 +15,7 @@ const sanitizeReminders = (list: any): any[] => {
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' });
   try {
-    const { action, subscription, reminders, tz } = req.body || {};
+    const { action, subscription, reminders, tz, lastLogDate, nudge } = req.body || {};
     const endpoint = subscription?.endpoint;
     if (typeof endpoint !== 'string' || !isAllowedPushEndpoint(endpoint)) return res.status(400).json({ error: 'bad_endpoint' });
     const id = subId(endpoint);
@@ -24,12 +24,24 @@ export default async function handler(req: any, res: any) {
       await redis('DEL', `push:sub:${id}`);
       return res.status(200).json({ ok: true });
     }
+    const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(String(lastLogDate)) ? String(lastLogDate) : '';
+    if (action === 'activity') {
+      const prevRaw = await redis('GET', `push:sub:${id}`);
+      if (!prevRaw) return res.status(404).json({ error: 'not_subscribed' });
+      const prev = JSON.parse(prevRaw);
+      if (cleanDate !== (prev.lastLogDate || '')) await redis('DEL', `push:nudgecnt:${id}`);
+      prev.lastLogDate = cleanDate;
+      prev.nudge = nudge !== false;
+      prev.updatedAt = Date.now();
+      await redis('SET', `push:sub:${id}`, JSON.stringify(prev));
+      return res.status(200).json({ ok: true });
+    }
     const p256dh = subscription?.keys?.p256dh;
     const auth = subscription?.keys?.auth;
     if (typeof p256dh !== 'string' || typeof auth !== 'string') return res.status(400).json({ error: 'bad_keys' });
     let zone = 'Africa/Cairo';
     try { new Intl.DateTimeFormat('en-GB', { timeZone: String(tz) }); zone = String(tz); } catch {}
-    const record = { sub: { endpoint, keys: { p256dh, auth } }, tz: zone, reminders: sanitizeReminders(reminders), updatedAt: Date.now() };
+    const record = { sub: { endpoint, keys: { p256dh, auth } }, tz: zone, reminders: sanitizeReminders(reminders), lastLogDate: cleanDate, nudge: nudge !== false, updatedAt: Date.now() };
     await redis('SET', `push:sub:${id}`, JSON.stringify(record));
     await redis('SADD', 'push:subs', id);
     return res.status(200).json({ ok: true });

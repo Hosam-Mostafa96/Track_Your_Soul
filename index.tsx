@@ -4,6 +4,8 @@ import ReactDOM from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import App from './App';
 import { applyAccentColor, getStoredAccentColor } from './utils/accentTheme';
+import { startPushActivitySync } from './utils/pushActivity';
+import PushPrompt from './components/PushPrompt';
 
 applyAccentColor(getStoredAccentColor(), false);
 
@@ -28,3 +30,11 @@ if ('serviceWorker' in navigator) {
     }
   });
 }
+
+// مزامنة آخر يوم تسجيل مع خادم الإشعارات (لتنبيه عدم التسجيل)
+startPushActivitySync();
+
+// دعوة تفعيل الإشعارات (مرة واحدة لكل جهاز) في جذر مستقل دون لمس App
+const promptHost = document.createElement('div');
+document.body.appendChild(promptHost);
+ReactDOM.createRoot(promptHost).render(<PushPrompt />);
