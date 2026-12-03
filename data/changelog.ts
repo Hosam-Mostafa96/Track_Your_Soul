@@ -36,6 +36,16 @@ export const LAST_SEEN_CHANGELOG_KEY = 'last_seen_notification_id';
  */
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    id: 36,
+    version: 'v5.8',
+    dateLabel: 'حديثاً',
+    category: 'fix',
+    title: 'عودة بطاقة سنة اليوم في الأيام العادية',
+    message:
+      'أصبح شريط سنة اليوم (مثل صيام الإثنين والخميس) مع زر «تسجيل صيام اليوم» والسنن والمواسم يظهر في الأيام العادية أيضاً، وليس فقط أثناء تحدي ليلة الجمعة.',
+    icon: 'calendar',
+  },
+  {
     id: 35,
     version: 'v5.7',
     dateLabel: 'حديثاً',
