@@ -69,7 +69,8 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { getIslamicDateString, isCurrentIslamicNight } from './utils/prayerTimes';
 import { AccentColorId, applyAccentColor, getStoredAccentColor } from './utils/accentTheme';
-import { getUnreadChangelogCount } from './data/changelog';
+import { getUnreadChangelogCount, markAllChangelogAsSeen } from './data/changelog';
+import WelcomeTour, { isWelcomePending, markWelcomePending, clearWelcomePending } from './components/WelcomeTour';
 
 const INITIAL_LOG = (date: string): DailyLog => ({
   date,
@@ -153,6 +154,7 @@ const App: React.FC = () => {
   const [isGlobalSyncEnabled, setIsGlobalSyncEnabled] = useState(true);
   const [isAppReady, setIsAppReady] = useState(false);
   const [hasNewNotifications, setHasNewNotifications] = useState(false);
+  const [showWelcomeTour, setShowWelcomeTour] = useState<boolean>(() => isWelcomePending());
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [lastCloudSync, setLastCloudSync] = useState<string | null>(localStorage.getItem('last_cloud_sync_time'));
   const [showWeekEvalModal, setShowWeekEvalModal] = useState(false);
@@ -559,7 +561,7 @@ const App: React.FC = () => {
       <Loader2 className="w-8 h-8 text-emerald-400 animate-spin" />
     </div>
   );
-  if (!user) return <Onboarding installPrompt={deferredPrompt} onComplete={(u, restoredLogs, restoredBooks) => { setUser(u); localStorage.setItem('worship_user', JSON.stringify(u)); if (restoredLogs) { const parsedLogs = JSON.parse(restoredLogs); setLogs(parsedLogs); localStorage.setItem('worship_logs', JSON.stringify(parsedLogs)); } if (restoredBooks) { const parsedBooks = JSON.parse(restoredBooks); setBooks(parsedBooks); localStorage.setItem('worship_books', JSON.stringify(parsedBooks)); } }} />;
+  if (!user) return <Onboarding installPrompt={deferredPrompt} onComplete={(u, restoredLogs, restoredBooks) => { if (!restoredLogs) { markWelcomePending(); markAllChangelogAsSeen(); setUnreadUpdatesCount(0); setNotificationsInitialTab('reminders'); setShowWelcomeTour(true); } setUser(u); localStorage.setItem('worship_user', JSON.stringify(u)); if (restoredLogs) { const parsedLogs = JSON.parse(restoredLogs); setLogs(parsedLogs); localStorage.setItem('worship_logs', JSON.stringify(parsedLogs)); } if (restoredBooks) { const parsedBooks = JSON.parse(restoredBooks); setBooks(parsedBooks); localStorage.setItem('worship_books', JSON.stringify(parsedBooks)); } }} />;
 
   return (
     <div className="no-print min-h-screen pb-32 bg-slate-50 text-right" dir="rtl">
@@ -762,6 +764,15 @@ const App: React.FC = () => {
             />
           </div>
         </div>
+      )}
+
+      {/* جولة ترحيبية للمستخدم الجديد تظهر مرة واحدة */}
+      {showWelcomeTour && (
+        <WelcomeTour
+          userName={user.name?.split(' ')[0]}
+          onClose={() => { clearWelcomePending(); setShowWelcomeTour(false); }}
+          onOpenGuide={() => { clearWelcomePending(); setShowWelcomeTour(false); setActiveTab('guide'); }}
+        />
       )}
 
       {/* احتفال فتح وسام جديد — يظهر فور التسجيل في نفس الصفحة */}
