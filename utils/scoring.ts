@@ -32,8 +32,12 @@ export const calculatePrayerScore = (entry?: PrayerEntry, hasBurden: boolean = f
   if (!entry || !entry.performed) return 0;
   
   const fardCongregation = Number(weights?.fardCongregation) || DEFAULT_WEIGHTS.fardCongregation || 2700;
+  const fardCongregationOther = Number(weights?.fardCongregationOther) || DEFAULT_WEIGHTS.fardCongregationOther || 1350;
   const fardSolo = Number(weights?.fardSolo) || DEFAULT_WEIGHTS.fardSolo || 100;
-  const base = entry.inCongregation ? fardCongregation : fardSolo;
+  // جماعة في المسجد 2700، جماعة في مكان آخر 1350، والمنفرد كما هو. الغياب = المسجد (سلوك الإدخالات القديمة).
+  const base = entry.inCongregation
+    ? (entry.congregationPlace === 'other' ? fardCongregationOther : fardCongregation)
+    : fardSolo;
 
   // فحص دقيق لمعامل الطمأنينة لتجنب إنتاج أي قيمة NaN
   const tranqLevel = (typeof entry.tranquility === 'number' ? entry.tranquility : TranquilityLevel.MINIMUM) as TranquilityLevel;
