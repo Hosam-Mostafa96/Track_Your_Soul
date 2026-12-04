@@ -686,6 +686,7 @@ const UserProfile: React.FC<UserProfileProps> = ({
                 <h4 className="text-[10px] font-black text-slate-600 uppercase tracking-widest header-font">الصلوات والفرائض</h4>
               </div>
               {weightInput('صلاة الجماعة', localWeights.fardCongregation, (val) => setLocalWeights({ ...localWeights, fardCongregation: val }), <Users className="w-4 h-4" />)}
+              {weightInput('صلاة الجماعة (في مكان آخر)', localWeights.fardCongregationOther ?? 1350, (val) => setLocalWeights({ ...localWeights, fardCongregationOther: val }), <Users className="w-4 h-4" />)}
               {weightInput('صلاة منفردة', localWeights.fardSolo, (val) => setLocalWeights({ ...localWeights, fardSolo: val }), <User className="w-4 h-4" />)}
               {weightInput('السنة الراتبة', localWeights.sunnahRawatib, (val) => setLocalWeights({ ...localWeights, sunnahRawatib: val }), <Sparkles className="w-4 h-4" />, 'لكل ركعتين/سنة')}
             </div>
