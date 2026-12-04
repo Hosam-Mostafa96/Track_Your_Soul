@@ -10,7 +10,7 @@ import {
 import { DailyLog, PrayerName, TranquilityLevel, CustomSunnah, AppWeights } from './types';
 import VoiceEntryButton from './components/VoiceEntryButton';
 import { mergeVoiceUpdates } from './utils/voiceEntry';
-import { SURROUNDING_SUNNAH_LIST } from './constants';
+import { SURROUNDING_SUNNAH_LIST, DEFAULT_WEIGHTS } from './constants';
 import { format, addDays } from 'date-fns';
 import { arSA as ar } from 'date-fns/locale';
 import { SleepHoursEntry } from './components/SleepHoursEntry';
@@ -272,9 +272,21 @@ const DailyEntry: React.FC<DailyEntryProps> = ({ log, onUpdate, weights, onUpdat
           ))}
         </div>
         <div className={`space-y-6 ${isPerformed ? '' : 'opacity-40 grayscale pointer-events-none'}`}>
-          <div className="flex items-center justify-between p-4 bg-emerald-50 rounded-2xl border border-emerald-100">
-            <div className="flex items-center gap-3"><Users className={`w-5 h-5 ${log.prayers?.[activePrayer]?.inCongregation ? 'text-emerald-600' : 'text-slate-300'}`} /><h4 className="font-bold text-slate-800 text-sm">صلاة الجماعة</h4></div>
-            <button onClick={() => updatePrayer(activePrayer, { inCongregation: !log.prayers?.[activePrayer]?.inCongregation }, !log.prayers?.[activePrayer]?.inCongregation ? `صلى ${activePrayer} جماعة` : undefined)} className={`w-12 h-6 rounded-full relative transition-all ${log.prayers?.[activePrayer]?.inCongregation ? 'bg-emerald-500' : 'bg-slate-300'}`}><div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${log.prayers?.[activePrayer]?.inCongregation ? 'left-1' : 'left-7'}`}></div></button>
+          <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-100 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3"><Users className={`w-5 h-5 ${log.prayers?.[activePrayer]?.inCongregation ? 'text-emerald-600' : 'text-slate-300'}`} /><h4 className="font-bold text-slate-800 text-sm">صلاة الجماعة</h4></div>
+              <button onClick={() => updatePrayer(activePrayer, { inCongregation: !log.prayers?.[activePrayer]?.inCongregation, congregationPlace: log.prayers?.[activePrayer]?.congregationPlace || 'mosque' }, !log.prayers?.[activePrayer]?.inCongregation ? `صلى ${activePrayer} جماعة` : undefined)} className={`w-12 h-6 rounded-full relative transition-all ${log.prayers?.[activePrayer]?.inCongregation ? 'bg-emerald-500' : 'bg-slate-300'}`}><div className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${log.prayers?.[activePrayer]?.inCongregation ? 'left-1' : 'left-7'}`}></div></button>
+            </div>
+            {log.prayers?.[activePrayer]?.inCongregation && (
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={() => updatePrayer(activePrayer, { congregationPlace: 'mosque' }, `صلى ${activePrayer} جماعة في المسجد`)} className={`p-3 rounded-xl border text-[11px] font-bold transition-all ${(log.prayers?.[activePrayer]?.congregationPlace || 'mosque') === 'mosque' ? 'bg-emerald-600 text-white border-emerald-600 shadow-md' : 'bg-white text-slate-500 border-slate-100'}`}>
+                  في المسجد · +{(Number(weights?.fardCongregation) || DEFAULT_WEIGHTS.fardCongregation).toLocaleString('ar-EG')}
+                </button>
+                <button onClick={() => updatePrayer(activePrayer, { congregationPlace: 'other' }, `صلى ${activePrayer} جماعة في مكان آخر`)} className={`p-3 rounded-xl border text-[11px] font-bold transition-all ${log.prayers?.[activePrayer]?.congregationPlace === 'other' ? 'bg-emerald-600 text-white border-emerald-600 shadow-md' : 'bg-white text-slate-500 border-slate-100'}`}>
+                  في مكان آخر · +{(Number(weights?.fardCongregationOther) || (DEFAULT_WEIGHTS.fardCongregationOther ?? 1350)).toLocaleString('ar-EG')}
+                </button>
+              </div>
+            )}
           </div>
           <div className="grid grid-cols-1 gap-2">{(PRAYER_SUNNAHS[activePrayer] || []).map((s) => (<button key={s.id} onClick={() => toggleSunnahInPrayer(activePrayer, s.id, s.label)} className={`p-3 rounded-xl border text-xs font-bold transition-all ${log.prayers?.[activePrayer]?.surroundingSunnahIds?.includes(s.id) ? 'bg-emerald-600 text-white border-emerald-600 shadow-md' : 'bg-white text-slate-500 border-slate-100'}`}>{s.label}</button>))}</div>
           <div className="pt-4 border-t border-slate-100"><h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-3">السنن المحيطة بالصلاة</h4><div className="flex flex-wrap gap-2">{SURROUNDING_SUNNAH_LIST.map((s) => (<button key={s.id} onClick={() => toggleSunnahInPrayer(activePrayer, s.id, s.label)} className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-[10px] font-bold transition-all ${log.prayers?.[activePrayer]?.surroundingSunnahIds?.includes(s.id) ? 'bg-emerald-100 border-emerald-200 text-emerald-700' : 'bg-white border-slate-50 text-slate-400'}`}><Sparkle className="w-3 h-3" /> {s.label}</button>))}</div></div>

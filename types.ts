@@ -113,6 +113,7 @@ export interface SinsState {
 
 export interface AppWeights {
   fardCongregation: number;
+  fardCongregationOther?: number;
   fardSolo: number;
   sunnahRawatib: number;
   surroundingSunnahs: Record<string, number>;
@@ -202,9 +203,13 @@ export interface DailyLog {
   tadabburNotes?: TadabburNote[];
 }
 
+export type CongregationPlace = 'mosque' | 'other';
+
 export interface PrayerEntry {
   performed: boolean;
   inCongregation: boolean;
+  /** Where the congregation was prayed. Missing means mosque, so older entries keep their 2700. */
+  congregationPlace?: CongregationPlace;
   tranquility: TranquilityLevel;
   internalSunnahPackage: 'none' | 'basic' | 'good' | 'excellent';
   surroundingSunnahIds: string[];
