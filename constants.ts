@@ -5,7 +5,8 @@ import { SurroundingSunnah, AppWeights } from './types';
 export const GOOGLE_STATS_API = "https://script.google.com/macros/s/AKfycbzhgKQ2nTI6hN1TSCLZdFpnpGfNAxAO8jHGwHGs5VlU7oWjv1H3E0pZiQp-y0ZcKBJIVQ/exec";
 
 export const DEFAULT_WEIGHTS: AppWeights = {
-  fardCongregation: 2700,
+  fardCongregation: 2700, // جماعة في المسجد
+  fardCongregationOther: 1350, // جماعة في أي مكان آخر
   fardSolo: 100,
   sunnahRawatib: 50,
   surroundingSunnahs: {
