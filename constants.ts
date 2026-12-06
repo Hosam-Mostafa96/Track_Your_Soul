@@ -44,12 +44,13 @@ export const TRANQUILITY_MULTIPLIERS = {
   5: 0.20,
 };
 
+// مرتبة على تسلسل السنة في الصلاة: من الوضوء وسماع الأذان حتى أذكار ما بعد الصلاة
 export const SURROUNDING_SUNNAH_LIST: SurroundingSunnah[] = [
+  { id: 'wudu', label: 'إسباغ الوضوء' },
   { id: 'adhan', label: 'ترديد الأذان' },
   { id: 'dua_adhan', label: 'الدعاء (بين الأذان والإقامة)' },
   { id: 'early', label: 'التبكير للمسجد' },
   { id: 'first_row', label: 'الصف الأول' },
   { id: 'takbir', label: 'تكبيرة الإحرام' },
   { id: 'adhkar_after', label: 'ختم الصلاة (الأذكار)' },
-  { id: 'wudu', label: 'إسباغ الوضوء' },
 ];
