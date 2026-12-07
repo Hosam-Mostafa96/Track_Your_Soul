@@ -2,6 +2,7 @@ import { initializeApp } from 'firebase/app';
 import {
   getAuth,
   GoogleAuthProvider,
+  signInAnonymously,
   signInWithPopup,
   signOut,
   User as FirebaseUser,
@@ -79,6 +80,13 @@ export function handleFirestoreError(
 
 export async function signInWithGoogle(): Promise<FirebaseUser> {
   const result = await signInWithPopup(auth, googleProvider);
+  return result.user;
+}
+
+/** دخول صامت لصحبة: هوية مجهولة مستقرة على الجهاز، من غير أي نافذة. */
+export async function ensureAnonymousAuth(): Promise<FirebaseUser> {
+  if (auth.currentUser) return auth.currentUser;
+  const result = await signInAnonymously(auth);
   return result.user;
 }
 

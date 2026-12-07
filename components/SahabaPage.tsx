@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth, ensureAnonymousAuth } from '../firebase';
 import {
   Bookmark,
   BookOpen,
@@ -96,7 +98,33 @@ const SheetPortal: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   createPortal(children, document.body);
 
 const SahabaPage: React.FC<SahabaPageProps> = ({ user }) => {
-  const uid = currentUid();
+  const [uid, setUid] = useState<string | null>(() => currentUid());
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authAttempt, setAuthAttempt] = useState(0);
+
+  useEffect(() => {
+    return onAuthStateChanged(auth, (nextUser) => setUid(nextUser?.uid ?? null));
+  }, []);
+
+  // دخول صامت لصحبة: مفيش أي نافذة، بنجهز هوية الجهاز وبنفتح على طول.
+  useEffect(() => {
+    let cancelled = false;
+    if (currentUid()) {
+      setAuthError(null);
+      return () => {
+        cancelled = true;
+      };
+    }
+    setAuthError(null);
+    void ensureAnonymousAuth()
+      .then(() => undefined)
+      .catch(() => {
+        if (!cancelled) setAuthError('مش عارفين نجهّز صحبة دلوقتي. جرّب تاني.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authAttempt]);
   const myName = useMemo(() => displayNameFor(user?.name, user?.email), [user?.name, user?.email]);
 
   const [tab, setTab] = useState<SahabaTab>('new');
@@ -257,10 +285,26 @@ const SahabaPage: React.FC<SahabaPageProps> = ({ user }) => {
 
   if (!uid) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 text-center space-y-2">
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 text-center space-y-3">
         <Users className="w-8 h-8 text-emerald-600 mx-auto" />
-        <p className="header-font font-black text-slate-800">صحبة محتاجة تسجيل دخول</p>
-        <p className="text-xs text-slate-500">سجّل دخول بحساب جوجل من صفحة الحساب، وبعدها تفتح صحبة.</p>
+        <p className="header-font font-black text-slate-800">صحبة بتجهّز…</p>
+        {authError ? (
+          <>
+            <p className="text-[11px] font-bold text-rose-600">{authError}</p>
+            <button
+              type="button"
+              onClick={() => setAuthAttempt((prev) => prev + 1)}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-xs font-black header-font text-white bg-emerald-600 hover:bg-emerald-700"
+            >
+              جرّب تاني
+            </button>
+          </>
+        ) : (
+          <p className="text-xs text-slate-500 inline-flex items-center gap-2">
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600" />
+            ثانية واحدة وبتفتح.
+          </p>
+        )}
       </div>
     );
   }
