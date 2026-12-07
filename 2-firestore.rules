@@ -1,0 +1,525 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Shared Hardened Primitives
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedSignedIn() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidChallengeId(id) {
+      return id is string
+        && id.size() >= 3
+        && id.size() <= 64
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (Synchronized with firebase-blueprint.json)
+    // -------------------------------------------------------------------------
+    function isValidFlashChallenge(data, challengeId) {
+      return data.keys().hasAll([
+          'id',
+          'title',
+          'dhikrKey',
+          'targetGoal',
+          'topCount',
+          'topUserId',
+          'topUserName',
+          'participantsCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'title',
+          'dhikrKey',
+          'targetGoal',
+          'topCount',
+          'topUserId',
+          'topUserName',
+          'participantsCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string
+        && data.id == challengeId
+        && isValidChallengeId(data.id)
+        && data.title is string
+        && data.title.size() >= 2
+        && data.title.size() <= 120
+        && data.dhikrKey is string
+        && data.dhikrKey in ['salawat', 'istighfar', 'hawqalah', 'tahlil', 'baqiyat']
+        && data.targetGoal is int
+        && data.targetGoal >= 1
+        && data.targetGoal <= 1000000
+        && data.topCount is int
+        && data.topCount >= 0
+        && data.topCount <= 1000000
+        && data.topUserId is string
+        && isValidId(data.topUserId)
+        && data.topUserName is string
+        && data.topUserName.size() >= 1
+        && data.topUserName.size() <= 60
+        && data.participantsCount is int
+        && data.participantsCount >= 1
+        && data.participantsCount <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFlashChallengeEntry(data, challengeId, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'challengeId',
+          'displayName',
+          'count',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'challengeId',
+          'displayName',
+          'count',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.userId == userId
+        && data.challengeId is string
+        && isValidChallengeId(data.challengeId)
+        && data.challengeId == challengeId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 60
+        && data.count is int
+        && data.count >= 0
+        && data.count <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Action Helpers for FlashChallenge
+    // -------------------------------------------------------------------------
+    function isChallengeImmutablePreserved() {
+      return incoming().id == existing().id
+        && incoming().title == existing().title
+        && incoming().dhikrKey == existing().dhikrKey
+        && incoming().targetGoal == existing().targetGoal
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+    }
+
+    function isJoinOnlyAction(challengeId) {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['participantsCount', 'updatedAt'])
+        && incoming().participantsCount == existing().participantsCount + 1
+        && !exists(/databases/$(database)/documents/flashChallenges/$(challengeId)/entries/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/flashChallenges/$(challengeId)/entries/$(request.auth.uid));
+    }
+
+    function isJoinAndBreakRecordAction(challengeId) {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+          'participantsCount',
+          'topCount',
+          'topUserId',
+          'topUserName',
+          'updatedAt'
+        ])
+        && incoming().participantsCount == existing().participantsCount + 1
+        && incoming().topCount > existing().topCount
+        && incoming().topUserId == request.auth.uid
+        && !exists(/databases/$(database)/documents/flashChallenges/$(challengeId)/entries/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/flashChallenges/$(challengeId)/entries/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/flashChallenges/$(challengeId)/entries/$(request.auth.uid)).data.count == incoming().topCount;
+    }
+
+    function isBreakRecordAction(challengeId) {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+          'topCount',
+          'topUserId',
+          'topUserName',
+          'updatedAt'
+        ])
+        && incoming().topCount > existing().topCount
+        && incoming().topUserId == request.auth.uid
+        && exists(/databases/$(database)/documents/flashChallenges/$(challengeId)/entries/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/flashChallenges/$(challengeId)/entries/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/flashChallenges/$(challengeId)/entries/$(request.auth.uid)).data.count == incoming().topCount;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collections
+    // -------------------------------------------------------------------------
+    match /flashChallenges/{challengeId} {
+      // Deterministic document reads only (zero PII stored on challenge summary)
+      allow get: if isVerifiedSignedIn() && isValidChallengeId(challengeId);
+      allow list: if false;
+
+      // First participant creates the challenge and their own entry atomically
+      allow create: if isVerifiedSignedIn()
+        && isValidChallengeId(challengeId)
+        && isValidFlashChallenge(incoming(), challengeId)
+        && incoming().topUserId == request.auth.uid
+        && incoming().participantsCount == 1
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/flashChallenges/$(challengeId)/entries/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/flashChallenges/$(challengeId)/entries/$(request.auth.uid)).data.count == incoming().topCount;
+
+      // Subsequent participants join or break topCount via strict atomic actions
+      allow update: if isVerifiedSignedIn()
+        && isValidChallengeId(challengeId)
+        && isValidFlashChallenge(incoming(), challengeId)
+        && isChallengeImmutablePreserved()
+        && (
+          isJoinOnlyAction(challengeId)
+          || isJoinAndBreakRecordAction(challengeId)
+          || isBreakRecordAction(challengeId)
+        );
+
+      allow delete: if false;
+
+      match /entries/{userId} {
+        allow get: if isVerifiedSignedIn()
+          && isValidChallengeId(challengeId)
+          && isValidId(userId)
+          && request.auth.uid == userId;
+        allow list: if false;
+
+        allow create: if isVerifiedSignedIn()
+          && isValidChallengeId(challengeId)
+          && isValidId(userId)
+          && request.auth.uid == userId
+          && isValidFlashChallengeEntry(incoming(), challengeId, userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/flashChallenges/$(challengeId));
+
+        allow update: if isVerifiedSignedIn()
+          && isValidChallengeId(challengeId)
+          && isValidId(userId)
+          && request.auth.uid == userId
+          && isValidFlashChallengeEntry(incoming(), challengeId, userId)
+          && exists(/databases/$(database)/documents/flashChallenges/$(challengeId))
+          && incoming().userId == existing().userId
+          && incoming().challengeId == existing().challengeId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().count >= existing().count
+          && incoming().diff(existing()).affectedKeys().hasOnly(['count', 'displayName', 'updatedAt']);
+
+        allow delete: if false;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // صحبة — مجتمع داخل التطبيق
+    // -------------------------------------------------------------------------
+
+    // البريد الوحيد المسؤول عن المراجعة. غيّره هنا وبس.
+    function adminEmail() {
+      return 'hosammostafa1996@gmail.com';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.email == adminEmail();
+    }
+
+    function isValidBody(text, maxLen) {
+      return text is string && text.size() >= 1 && text.size() <= maxLen;
+    }
+
+    function isValidDisplayName(name) {
+      return name is string && name.size() >= 1 && name.size() <= 40;
+    }
+
+    function isValidNewPost() {
+      return incoming().keys().hasAll([
+          'authorId',
+          'authorName',
+          'body',
+          'kind',
+          'status',
+          'likeCount',
+          'repostCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'authorId',
+          'authorName',
+          'body',
+          'kind',
+          'status',
+          'likeCount',
+          'repostCount',
+          'createdAt',
+          'updatedAt',
+          'linkUrl',
+          'source',
+          'quote',
+          'originalPostId',
+          'originalAuthorId'
+        ])
+        && incoming().authorId == request.auth.uid
+        && isValidDisplayName(incoming().authorName)
+        && isValidBody(incoming().body, 5000)
+        && incoming().kind in ['post', 'tadabbur', 'dhikr']
+        && incoming().status in ['active', 'private']
+        && incoming().likeCount == 0
+        && incoming().repostCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (!incoming().keys().hasAny(['linkUrl'])
+          || (incoming().linkUrl is string
+            && incoming().linkUrl.size() <= 500
+            && incoming().linkUrl.matches('^https://')))
+        && (!incoming().keys().hasAny(['quote'])
+          || (incoming().quote is map
+            && incoming().quote.keys().hasAll(['postId', 'authorName', 'body'])
+            && incoming().quote.postId is string
+            && isValidDisplayName(incoming().quote.authorName)
+            && isValidBody(incoming().quote.body, 5000)))
+        && (!incoming().keys().hasAny(['source'])
+          || (incoming().source is map
+            && incoming().source.keys().hasAll(['kind', 'title', 'text'])
+            && incoming().source.kind in ['ayah', 'dhikr']
+            && isValidDisplayName(incoming().source.title)
+            && isValidBody(incoming().source.text, 5000)));
+    }
+
+    // صاحب البوست يعدّل نصه أو يخفيه، من غير ما يلمس العدادات.
+    function isAuthorEdit() {
+      return existing().authorId == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['body', 'status', 'updatedAt'])
+        && isValidBody(incoming().body, 5000)
+        && incoming().status in ['active', 'private']
+        && incoming().updatedAt == request.time;
+    }
+
+    // إعجاب: العدّاد بيتحرك درجة واحدة، ومستند الإعجاب بيتكتب/بيتمسح في نفس الدفعة.
+    function isLikeAction(postId) {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['likeCount', 'updatedAt'])
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().likeCount == existing().likeCount + 1
+            && existsAfter(/databases/$(database)/documents/sahabaPosts/$(postId)/likes/$(request.auth.uid)))
+          || (incoming().likeCount == existing().likeCount - 1
+            && !existsAfter(/databases/$(database)/documents/sahabaPosts/$(postId)/likes/$(request.auth.uid)))
+        );
+    }
+
+    // ريبوست: نفس نمط الإعجاب بالظبط، بعدّاد تاني ومستند في sahabaReposts.
+    function isRepostAction(postId) {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['repostCount', 'updatedAt'])
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().repostCount == existing().repostCount + 1
+            && existsAfter(/databases/$(database)/documents/sahabaReposts/$(request.auth.uid + '_' + postId)))
+          || (incoming().repostCount == existing().repostCount - 1
+            && !existsAfter(/databases/$(database)/documents/sahabaReposts/$(request.auth.uid + '_' + postId)))
+        );
+    }
+
+    function isAdminModeration() {
+      return isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && incoming().status in ['active', 'hidden', 'removed']
+        && incoming().updatedAt == request.time;
+    }
+
+    match /sahabaPosts/{postId} {
+      // قراءة بوست واحد أو قائمة: النشط للكل، والخاص لصاحبه، والمخفي للمشرف.
+      // البوست المتمسوح لازم يرجّع «مش موجود» بدل permission-denied.
+      allow get: if isVerifiedSignedIn()
+        && isValidId(postId)
+        && (
+          !exists(/databases/$(database)/documents/sahabaPosts/$(postId))
+          || existing().status == 'active'
+          || existing().authorId == request.auth.uid
+          || isAdmin()
+        );
+
+      allow list: if isVerifiedSignedIn()
+        && isValidId(postId)
+        && (
+          existing().status == 'active'
+          || existing().authorId == request.auth.uid
+          || isAdmin()
+        );
+
+      allow create: if isVerifiedSignedIn()
+        && isValidId(postId)
+        && isValidNewPost();
+
+      allow update: if isVerifiedSignedIn()
+        && isValidId(postId)
+        && (
+          isAuthorEdit()
+          || isLikeAction(postId)
+          || isRepostAction(postId)
+          || isAdminModeration()
+        );
+
+      allow delete: if isVerifiedSignedIn()
+        && isValidId(postId)
+        && (existing().authorId == request.auth.uid || isAdmin());
+
+      match /likes/{likeUid} {
+        allow get, list: if isVerifiedSignedIn() && isValidId(postId);
+        allow create: if isVerifiedSignedIn()
+          && isValidId(postId)
+          && likeUid == request.auth.uid
+          && incoming().keys().hasOnly(['uid', 'createdAt'])
+          && incoming().uid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow delete: if isVerifiedSignedIn()
+          && isValidId(postId)
+          && likeUid == request.auth.uid;
+        allow update: if false;
+      }
+
+      match /comments/{commentId} {
+        allow get, list: if isVerifiedSignedIn() && isValidId(postId);
+
+        allow create: if isVerifiedSignedIn()
+          && isValidId(postId)
+          && isValidId(commentId)
+          && incoming().keys().hasOnly(['authorId', 'authorName', 'body', 'status', 'createdAt'])
+          && incoming().authorId == request.auth.uid
+          && isValidDisplayName(incoming().authorName)
+          && isValidBody(incoming().body, 2000)
+          && incoming().status == 'active'
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/sahabaPosts/$(postId));
+
+        allow update: if isAdmin()
+          && isValidId(postId)
+          && isValidId(commentId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+          && incoming().status in ['active', 'hidden', 'removed'];
+
+        // صاحب التعليق أو صاحب البوست أو المشرف.
+        allow delete: if isVerifiedSignedIn()
+          && isValidId(postId)
+          && isValidId(commentId)
+          && (
+            existing().authorId == request.auth.uid
+            || get(/databases/$(database)/documents/sahabaPosts/$(postId)).data.authorId == request.auth.uid
+            || isAdmin()
+          );
+      }
+    }
+
+    match /sahabaReposts/{repostId} {
+      allow get, list: if isVerifiedSignedIn() && isValidId(repostId);
+
+      allow create: if isVerifiedSignedIn()
+        && isValidId(repostId)
+        && repostId == request.auth.uid + '_' + incoming().postId
+        && incoming().keys().hasOnly(['uid', 'postId', 'authorId', 'createdAt'])
+        && incoming().uid == request.auth.uid
+        && incoming().postId is string
+        && isValidId(incoming().postId)
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/sahabaPosts/$(incoming().postId));
+
+      allow delete: if isVerifiedSignedIn()
+        && isValidId(repostId)
+        && existing().uid == request.auth.uid;
+
+      allow update: if false;
+    }
+
+    match /sahabaProfiles/{uid} {
+      allow get: if isVerifiedSignedIn() && isValidId(uid);
+      allow list: if false;
+
+      allow create: if isVerifiedSignedIn()
+        && uid == request.auth.uid
+        && incoming().keys().hasOnly(['displayName', 'createdAt', 'updatedAt'])
+        && isValidDisplayName(incoming().displayName)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedSignedIn()
+        && uid == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+        && isValidDisplayName(incoming().displayName)
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /sahabaFollows/{followId} {
+      allow get, list: if isVerifiedSignedIn() && isValidId(followId);
+
+      allow create: if isVerifiedSignedIn()
+        && isValidId(followId)
+        && followId == request.auth.uid + '_' + incoming().followingId
+        && incoming().keys().hasOnly(['followerId', 'followingId', 'createdAt'])
+        && incoming().followerId == request.auth.uid
+        && incoming().followingId is string
+        && isValidId(incoming().followingId)
+        && incoming().followingId != request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow delete: if isVerifiedSignedIn()
+        && isValidId(followId)
+        && existing().followerId == request.auth.uid;
+
+      allow update: if false;
+    }
+
+    match /sahabaReports/{reportId} {
+      allow create: if isVerifiedSignedIn()
+        && isValidId(reportId)
+        && incoming().keys().hasAll(['reporterId', 'targetType', 'targetId', 'reason', 'status', 'createdAt'])
+        && incoming().keys().hasOnly(['reporterId', 'targetType', 'targetId', 'reason', 'status', 'createdAt', 'note'])
+        && incoming().reporterId == request.auth.uid
+        && incoming().targetType in ['post', 'comment', 'profile']
+        && incoming().targetId is string
+        && isValidId(incoming().targetId)
+        && incoming().reason in ['spam', 'abuse', 'harassment', 'misinfo', 'other']
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && (!incoming().keys().hasAny(['note'])
+          || (incoming().note is string && incoming().note.size() <= 500));
+
+      allow get, list: if isAdmin() && isValidId(reportId);
+      allow update: if isAdmin() && isValidId(reportId);
+      allow delete: if false;
+    }
+  }
+}
