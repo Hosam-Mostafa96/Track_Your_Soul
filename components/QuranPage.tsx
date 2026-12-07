@@ -618,7 +618,7 @@ const QuranPage: React.FC<QuranPageProps> = ({ log, logs, plan, onUpdatePlan, on
   }, [currentIndex, hifzUnit]);
 
   // منطق مراجعة المحفوظ القديم (تقسيم على 7 أيام تبدأ من الأحد)
-  // أي ورد يوم فات من غير مراجعة بيتنقل لورد الأيام اللي بعده بدل ما يضيع
+  // اللي بيتطلب مراجعته بيفضل هو هو لحد ما يتعلّم «تم»، ومفيش ورد جديد قبل كده
   const murajaaData = useMemo(() => {
     const list = hifzUnit === 'page' ? QURAN_PAGES_LIST : QURAN_PORTIONS_NAMES;
     const buffer = hifzUnit === 'page' ? 25 : 11;
@@ -633,8 +633,8 @@ const QuranPage: React.FC<QuranPageProps> = ({ log, logs, plan, onUpdatePlan, on
     });
   }, [currentIndex, hifzUnit, logs, log.date]);
 
-  const carriedRemaining = murajaaData
-    ? murajaaData.carried.filter((item) => !quranData.tasksCompleted?.includes(item.id)).length
+  const backlogRemaining = murajaaData
+    ? murajaaData.backlog.filter((item) => !quranData.tasksCompleted?.includes(item.id)).length
     : 0;
 
   const renderMurajaaItem = (item: { id: string; label: string }, carried = false) => {
@@ -964,56 +964,54 @@ const QuranPage: React.FC<QuranPageProps> = ({ log, logs, plan, onUpdatePlan, on
                 <History className="w-6 h-6 text-emerald-400" />
                 <div>
                   <h3 className="text-lg font-bold header-font leading-tight">مراجعة المحفوظ القديم</h3>
-                  <p className="text-[9px] text-emerald-300/60 font-bold uppercase">يتم ختم مراجعة قديمك كل 7 أيام (بداية الأسبوع: الأحد) — والورد اللي يفوت بيتنقل للي بعده</p>
+                  <p className="text-[9px] text-emerald-300/60 font-bold uppercase">يتم ختم مراجعة قديمك كل 7 أيام (بداية الأسبوع: الأحد) — واللي يفوت بيفضل مستني لحد ما تعلّمه «تم»</p>
                 </div>
               </div>
               
               {murajaaData ? (
                 <div className="space-y-6">
-                  {murajaaData.scheduled.length > 0 ? (
-                    <div className="p-5 bg-white/10 backdrop-blur-md rounded-2xl border border-white/10 shadow-inner">
-                      <div className="flex items-center justify-between mb-4">
-                        <div className="bg-emerald-500 text-emerald-950 px-3 py-1 rounded-full text-[10px] font-black header-font">ورد يوم {murajaaData.dayName}</div>
-                        <div className="text-[10px] font-bold text-emerald-300 italic">{`(${murajaaData.quota} ${murajaaData.unitLabel} اليوم)`}</div>
-                      </div>
-                      
-                      <div className="space-y-2">
-                        {murajaaData.scheduled.map((item) => renderMurajaaItem(item))}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="p-4 bg-white/5 rounded-2xl border border-dashed border-white/10 text-center">
-                      <p className="text-[10px] text-emerald-300/80 font-bold leading-relaxed">
-                        مفيش ورد جديد مخصص للنهاردة — القديم كله اتقسم على أيام الأسبوع، وباقي المتأخر من الأيام اللي فاتت.
-                      </p>
-                    </div>
-                  )}
-
-                  {murajaaData.carriedByDay.length > 0 && (
+                  {murajaaData.backlogByDay.length > 0 ? (
                     <div className="p-5 bg-amber-400/10 backdrop-blur-md rounded-2xl border border-amber-300/30 shadow-inner">
                       <div className="flex items-center justify-between gap-2 mb-4">
                         <div className="flex items-center gap-2">
                           <Clock className="w-4 h-4 text-amber-300 shrink-0" />
-                          <h4 className="text-[11px] font-black header-font text-amber-100 leading-tight">ورد فات من أيام الأسبوع</h4>
+                          <h4 className="text-[11px] font-black header-font text-amber-100 leading-tight">ورد مستني من أيام فاتت</h4>
                         </div>
-                        <div className="bg-amber-400 text-amber-950 px-2.5 py-1 rounded-full text-[10px] font-black header-font shrink-0">{`${carriedRemaining} ${murajaaData.unitLabel} متأخرة`}</div>
+                        <div className="bg-amber-400 text-amber-950 px-2.5 py-1 rounded-full text-[10px] font-black header-font shrink-0">{`${backlogRemaining} ${murajaaData.unitLabel} لسه`}</div>
                       </div>
 
                       <div className="space-y-4">
-                        {murajaaData.carriedByDay.map((group) => (
+                        {murajaaData.backlogByDay.map((group) => (
                           <div key={group.dateKey} className="space-y-2">
-                            <p className="text-[10px] font-bold text-amber-200/80">{`من ورد يوم ${group.dayName}`}</p>
+                            <p className="text-[10px] font-bold text-amber-200/80">{`ورد يوم ${group.dayName}`}</p>
                             {group.items.map((item) => renderMurajaaItem(item, true))}
                           </div>
                         ))}
                       </div>
 
                       <p className="mt-3 text-[10px] text-amber-100/70 font-bold leading-relaxed">
-                        الورد اللي بيفوت يوم مش بيتمسح — اتنقل للنهاردة. خلّص ورد النهاردة الأول، وبعده كمّل اللي فاتك.
+                        نفس الورد بيفضل مستني كل يوم لحد ما تعلّمه «تم»، ومفيش ورد جديد بيتضاف غير لما تخلّصه.
+                      </p>
+                    </div>
+                  ) : murajaaData.todayItems.length > 0 ? (
+                    <div className="p-5 bg-white/10 backdrop-blur-md rounded-2xl border border-white/10 shadow-inner">
+                      <div className="flex items-center justify-between mb-4">
+                        <div className="bg-emerald-500 text-emerald-950 px-3 py-1 rounded-full text-[10px] font-black header-font">ورد يوم {murajaaData.dayName}</div>
+                        <div className="text-[10px] font-bold text-emerald-300 italic">{`(${murajaaData.quota} ${murajaaData.unitLabel} اليوم)`}</div>
+                      </div>
+
+                      <div className="space-y-2">
+                        {murajaaData.todayItems.map((item) => renderMurajaaItem(item))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-4 bg-white/5 rounded-2xl border border-dashed border-white/10 text-center">
+                      <p className="text-[10px] text-emerald-300/80 font-bold leading-relaxed">
+                        مفيش ورد جديد مخصص للنهاردة — القديم كله اتقسم على أيام الأسبوع.
                       </p>
                     </div>
                   )}
-                  
+
                   <div className="p-4 bg-white/5 rounded-2xl border border-white/10 text-center">
                      <p className="text-[10px] text-slate-400 font-bold">إجمالي محفوظك القديم الحالي: <span className="text-emerald-400">{murajaaData.total}</span> {murajaaData.unitLabel}.</p>
                   </div>
