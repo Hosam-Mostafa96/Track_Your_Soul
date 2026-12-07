@@ -8,6 +8,7 @@ import {
   MessageCircle,
   MoreHorizontal,
   Plus,
+  Pencil,
   Quote,
   Repeat2,
   Send,
@@ -28,6 +29,7 @@ import {
   MAX_POST_LENGTH,
   SahabaComment,
   SahabaFeedItem,
+  SahabaLinkPreview,
   SahabaPost,
   SahabaProfile,
   SahabaReportReason,
@@ -36,8 +38,10 @@ import {
   currentUid,
   deletePost,
   displayNameFor,
+  editPost,
   ensureProfile,
   fetchFollowingIds,
+  fetchLinkPreview,
   firstLinkIn,
   hostOf,
   loadComments,
@@ -219,6 +223,13 @@ const SahabaPage: React.FC<SahabaPageProps> = ({ user }) => {
     }
   };
 
+  const handleEdit = async (post: SahabaPost, body: string) => {
+    await editPost(post, body);
+    const patch = { body: body.trim(), updatedAt: new Date() };
+    patchItem(post.id, patch);
+    setDetailPost((prev) => (prev && prev.id === post.id ? { ...prev, ...patch } : prev));
+  };
+
   const handleFollow = async (targetUid: string) => {
     const isFollowing = followingIds.includes(targetUid);
     setFollowingIds((prev) =>
@@ -363,6 +374,7 @@ const SahabaPage: React.FC<SahabaPageProps> = ({ user }) => {
               onQuote={() => setComposerOpen(true)}
               onReport={() => setReportTarget({ type: 'post', id: item.post.id })}
               onDelete={() => void handleDelete(item.post)}
+              onEdit={(body) => handleEdit(item.post, body)}
               onOpenProfile={() =>
                 setProfileTarget({ uid: item.post.authorId, name: item.post.authorName })
               }
@@ -378,6 +390,7 @@ const SahabaPage: React.FC<SahabaPageProps> = ({ user }) => {
           isMine={detailPost.authorId === uid}
           onClose={() => setDetailPost(null)}
           onDelete={() => void handleDelete(detailPost)}
+          onEdit={(body) => handleEdit(detailPost, body)}
           onOpenProfile={() =>
             setProfileTarget({ uid: detailPost.authorId, name: detailPost.authorName })
           }
@@ -418,6 +431,30 @@ const Composer: React.FC<{
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const link = firstLinkIn(body);
+  const [preview, setPreview] = useState<SahabaLinkPreview | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+
+  useEffect(() => {
+    if (!link) {
+      setPreview(null);
+      setPreviewLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setPreviewLoading(true);
+    const timer = window.setTimeout(() => {
+      void fetchLinkPreview(link).then((result) => {
+        if (cancelled) return;
+        setPreview(result);
+        setPreviewLoading(false);
+      });
+    }, 500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      setPreviewLoading(false);
+    };
+  }, [link]);
 
   const publish = async () => {
     if (sending) return;
@@ -428,8 +465,10 @@ const Composer: React.FC<{
         authorName: myName,
         body,
         status: isPrivate ? 'private' : 'active',
+        linkPreview: preview,
       });
       setBody('');
+      setPreview(null);
       await onPublished();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'مش عارفين ننشر، جرّب تاني');
@@ -450,10 +489,33 @@ const Composer: React.FC<{
       />
 
       {link && (
-        <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-          <BookOpen className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span dir="ltr" className="text-[11px] text-slate-600 truncate">{hostOf(link)}</span>
-          <span className="text-[10px] text-slate-400 mr-auto shrink-0">معاينة اللينك بتيجي في التحديث الجاي</span>
+        <div className="rounded-xl border border-slate-200 bg-slate-50 overflow-hidden">
+          {preview?.imageUrl && (
+            <img
+              src={preview.imageUrl}
+              alt=""
+              loading="lazy"
+              className="w-full h-36 object-cover bg-slate-100"
+              onError={(event) => {
+                (event.currentTarget as HTMLImageElement).style.display = 'none';
+              }}
+            />
+          )}
+          <div className="px-3 py-2 space-y-1">
+            <div className="flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span dir="ltr" className="text-[10px] font-bold text-slate-500 truncate">
+                {preview?.domain ?? hostOf(link)}
+              </span>
+              {previewLoading && <Loader2 className="w-3 h-3 animate-spin text-slate-400" />}
+            </div>
+            {preview?.title && (
+              <p dir="auto" className="text-xs font-black text-slate-800 leading-snug line-clamp-2">{preview.title}</p>
+            )}
+            {preview?.description && (
+              <p dir="auto" className="text-[11px] text-slate-600 leading-relaxed line-clamp-2">{preview.description}</p>
+            )}
+          </div>
         </div>
       )}
 
@@ -497,6 +559,9 @@ const Composer: React.FC<{
 /* كارت البوست                                                         */
 /* ------------------------------------------------------------------ */
 
+const wasEdited = (post: SahabaPost): boolean =>
+  !!post.createdAt && !!post.updatedAt && post.updatedAt.getTime() - post.createdAt.getTime() > 60000;
+
 const PostCard: React.FC<{
   item: SahabaFeedItem;
   isMine: boolean;
@@ -508,12 +573,41 @@ const PostCard: React.FC<{
   onQuote: () => void;
   onReport: () => void;
   onDelete: () => void;
+  onEdit: (body: string) => Promise<void>;
   onOpenProfile: () => void;
-}> = ({ item, isMine, saved, onLike, onRepost, onSave, onOpen, onQuote, onReport, onDelete, onOpenProfile }) => {
+}> = ({ item, isMine, saved, onLike, onRepost, onSave, onOpen, onQuote, onReport, onDelete, onEdit, onOpenProfile }) => {
   const { post } = item;
   const [expanded, setExpanded] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(post.body);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const long = post.body.length > 380;
+
+  const startEdit = () => {
+    setMenuOpen(false);
+    setDraft(post.body);
+    setEditError(null);
+    setEditing(true);
+  };
+  const cancelEdit = () => {
+    setEditing(false);
+    setEditError(null);
+  };
+  const saveEdit = async () => {
+    if (savingEdit) return;
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      await onEdit(draft);
+      setEditing(false);
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : 'مش عارفين نعدّل البوست');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   return (
     <article className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
@@ -533,6 +627,7 @@ const PostCard: React.FC<{
             <span className="block text-xs font-black header-font text-slate-800">{post.authorName}</span>
             <span className="block text-[10px] text-slate-400">
               {timeAgo(post.createdAt)}
+              {wasEdited(post) ? ` · تم التعديل ${timeAgo(post.updatedAt)}` : ''}
               {post.kind !== 'post' ? ` · ${post.kind === 'tadabbur' ? 'تدبر' : 'ذكر'}` : ''}
             </span>
           </span>
@@ -564,6 +659,15 @@ const PostCard: React.FC<{
               {isMine && (
                 <button
                   type="button"
+                  onClick={startEdit}
+                  className="w-full text-right px-3 py-2 text-[11px] font-bold text-slate-600 hover:bg-slate-50 flex items-center gap-2"
+                >
+                  <Pencil className="w-3.5 h-3.5" /> تعديل
+                </button>
+              )}
+              {isMine && (
+                <button
+                  type="button"
                   onClick={() => {
                     setMenuOpen(false);
                     onDelete();
@@ -589,13 +693,44 @@ const PostCard: React.FC<{
         </div>
       )}
 
-      <p
-        className={`mt-2 text-sm text-slate-800 leading-relaxed whitespace-pre-wrap ${
-          long && !expanded ? 'line-clamp-6' : ''
-        }`}
-      >
-        {post.body}
-      </p>
+      {editing ? (
+        <div className="mt-2">
+          <textarea
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            rows={4}
+            maxLength={MAX_POST_LENGTH}
+            className="w-full rounded-xl border border-emerald-300 bg-white p-3 text-sm text-slate-800 leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-200"
+          />
+          <div className="mt-1 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void saveEdit()}
+              disabled={savingEdit}
+              className="px-3 py-1.5 rounded-full bg-emerald-600 text-white text-[11px] font-black disabled:opacity-60"
+            >
+              {savingEdit ? 'بيتحفظ…' : 'حفظ'}
+            </button>
+            <button
+              type="button"
+              onClick={cancelEdit}
+              className="px-3 py-1.5 rounded-full border border-slate-200 text-[11px] font-black text-slate-500"
+            >
+              إلغاء
+            </button>
+            <span className="text-[10px] text-slate-400">{draft.trim().length}/{MAX_POST_LENGTH}</span>
+            {editError && <span className="text-[10px] font-bold text-rose-600">{editError}</span>}
+          </div>
+        </div>
+      ) : (
+        <p
+          className={`mt-2 text-sm text-slate-800 leading-relaxed whitespace-pre-wrap ${
+            long && !expanded ? 'line-clamp-6' : ''
+          }`}
+        >
+          {post.body}
+        </p>
+      )}
       {long && (
         <button
           type="button"
@@ -620,10 +755,37 @@ const PostCard: React.FC<{
           href={post.linkUrl}
           target="_blank"
           rel="noopener noreferrer nofollow"
-          className="mt-2 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 hover:border-emerald-300"
+          className="mt-2 block rounded-xl border border-slate-200 bg-slate-50 overflow-hidden hover:border-emerald-300"
         >
-          <BookOpen className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span dir="ltr" className="text-[11px] text-slate-600 truncate">{hostOf(post.linkUrl)}</span>
+          {post.linkPreview?.imageUrl && (
+            <img
+              src={post.linkPreview.imageUrl}
+              alt=""
+              loading="lazy"
+              className="w-full h-36 object-cover bg-slate-100"
+              onError={(event) => {
+                (event.currentTarget as HTMLImageElement).style.display = 'none';
+              }}
+            />
+          )}
+          <div className="px-3 py-2 space-y-1">
+            <div className="flex items-center gap-1.5">
+              <BookOpen className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span dir="ltr" className="text-[10px] font-bold text-slate-500 truncate">
+                {post.linkPreview?.domain ?? hostOf(post.linkUrl)}
+              </span>
+            </div>
+            {post.linkPreview?.title && (
+              <p dir="auto" className="text-xs font-black text-slate-800 leading-snug line-clamp-2">
+                {post.linkPreview.title}
+              </p>
+            )}
+            {post.linkPreview?.description && (
+              <p dir="auto" className="text-[11px] text-slate-600 leading-relaxed line-clamp-2">
+                {post.linkPreview.description}
+              </p>
+            )}
+          </div>
         </a>
       )}
 
@@ -709,14 +871,33 @@ const PostDetail: React.FC<{
   isMine: boolean;
   onClose: () => void;
   onDelete: () => void;
+  onEdit: (body: string) => Promise<void>;
   onOpenProfile: () => void;
-}> = ({ post, myName, isMine, onClose, onDelete, onOpenProfile }) => {
+}> = ({ post, myName, isMine, onClose, onDelete, onEdit, onOpenProfile }) => {
   const [comments, setComments] = useState<SahabaComment[]>([]);
   const [loading, setLoading] = useState(true);
   const [body, setBody] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(post.body);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const saveEdit = async () => {
+    if (savingEdit) return;
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      await onEdit(draft);
+      setEditing(false);
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : 'مش عارفين نعدّل البوست');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -754,7 +935,7 @@ const PostDetail: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-      <div className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl max-h-[90dvh] flex flex-col">
+      <div className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl h-[90dvh] sm:h-auto sm:max-h-[85vh] flex flex-col">
         <div className="flex items-center justify-between p-4 border-b border-slate-100">
           <p className="header-font font-black text-sm text-slate-800">البوست والتعليقات</p>
           <button type="button" onClick={onClose} aria-label="إغلاق" className="p-1.5 rounded-full hover:bg-slate-100">
@@ -762,7 +943,7 @@ const PostDetail: React.FC<{
           </button>
         </div>
 
-        <div className="overflow-y-auto p-4 space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
           <button type="button" onClick={onOpenProfile} className="flex items-center gap-2">
             <span className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-black header-font">
               {post.authorName.slice(0, 1)}
@@ -771,7 +952,45 @@ const PostDetail: React.FC<{
             <span className="text-[10px] text-slate-400">{timeAgo(post.createdAt)}</span>
           </button>
 
-          <p className="text-sm text-slate-800 leading-relaxed whitespace-pre-wrap">{post.body}</p>
+          {editing ? (
+            <div>
+              <textarea
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                rows={5}
+                maxLength={MAX_POST_LENGTH}
+                className="w-full rounded-xl border border-emerald-300 bg-white p-3 text-sm text-slate-800 leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-200"
+              />
+              <div className="mt-1 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void saveEdit()}
+                  disabled={savingEdit}
+                  className="px-3 py-1.5 rounded-full bg-emerald-600 text-white text-[11px] font-black disabled:opacity-60"
+                >
+                  {savingEdit ? 'بيتحفظ…' : 'حفظ'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditing(false);
+                    setDraft(post.body);
+                    setEditError(null);
+                  }}
+                  className="px-3 py-1.5 rounded-full border border-slate-200 text-[11px] font-black text-slate-500"
+                >
+                  إلغاء
+                </button>
+                <span className="text-[10px] text-slate-400">{draft.trim().length}/{MAX_POST_LENGTH}</span>
+                {editError && <span className="text-[10px] font-bold text-rose-600">{editError}</span>}
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-slate-800 leading-relaxed whitespace-pre-wrap">{post.body}</p>
+          )}
+          {wasEdited(post) && !editing && (
+            <p className="text-[10px] text-slate-400">تم التعديل {timeAgo(post.updatedAt)}</p>
+          )}
 
           {post.source && (
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
@@ -781,13 +1000,26 @@ const PostDetail: React.FC<{
           )}
 
           {isMine && (
-            <button
-              type="button"
-              onClick={onDelete}
-              className="text-[11px] font-black text-rose-600 inline-flex items-center gap-1"
-            >
-              <Trash2 className="w-3.5 h-3.5" /> حذف البوست
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft(post.body);
+                  setEditError(null);
+                  setEditing(true);
+                }}
+                className="text-[11px] font-black text-slate-600 inline-flex items-center gap-1"
+              >
+                <Pencil className="w-3.5 h-3.5" /> تعديل البوست
+              </button>
+              <button
+                type="button"
+                onClick={onDelete}
+                className="text-[11px] font-black text-rose-600 inline-flex items-center gap-1"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> حذف البوست
+              </button>
+            </div>
           )}
 
           <div className="border-t border-slate-100 pt-3">

@@ -290,7 +290,8 @@ service cloud.firestore {
           'source',
           'quote',
           'originalPostId',
-          'originalAuthorId'
+          'originalAuthorId',
+          'linkPreview'
         ])
         && incoming().authorId == request.auth.uid
         && isValidDisplayName(incoming().authorName)
@@ -304,7 +305,22 @@ service cloud.firestore {
         && (!incoming().keys().hasAny(['linkUrl'])
           || (incoming().linkUrl is string
             && incoming().linkUrl.size() <= 500
-            && incoming().linkUrl.matches('^https://')))
+            && incoming().linkUrl.matches('^https://.*')))
+        && (!incoming().keys().hasAny(['linkPreview'])
+          || (incoming().linkPreview is map
+            && incoming().linkPreview.keys().hasOnly(['title', 'description', 'siteName', 'imageUrl', 'domain'])
+            && (!incoming().linkPreview.keys().hasAny(['title'])
+              || (incoming().linkPreview.title is string && incoming().linkPreview.title.size() <= 200))
+            && (!incoming().linkPreview.keys().hasAny(['description'])
+              || (incoming().linkPreview.description is string && incoming().linkPreview.description.size() <= 400))
+            && (!incoming().linkPreview.keys().hasAny(['siteName'])
+              || (incoming().linkPreview.siteName is string && incoming().linkPreview.siteName.size() <= 60))
+            && (!incoming().linkPreview.keys().hasAny(['imageUrl'])
+              || (incoming().linkPreview.imageUrl is string
+                && incoming().linkPreview.imageUrl.size() <= 500
+                && incoming().linkPreview.imageUrl.matches('^https://.*')))
+            && (!incoming().linkPreview.keys().hasAny(['domain'])
+              || (incoming().linkPreview.domain is string && incoming().linkPreview.domain.size() <= 120))))
         && (!incoming().keys().hasAny(['quote'])
           || (incoming().quote is map
             && incoming().quote.keys().hasAll(['postId', 'authorName', 'body'])
@@ -372,7 +388,6 @@ service cloud.firestore {
         );
 
       allow list: if isVerifiedSignedIn()
-        && isValidId(postId)
         && (
           existing().status == 'active'
           || existing().authorId == request.auth.uid
@@ -397,7 +412,8 @@ service cloud.firestore {
         && (existing().authorId == request.auth.uid || isAdmin());
 
       match /likes/{likeUid} {
-        allow get, list: if isVerifiedSignedIn() && isValidId(postId);
+        allow get: if isVerifiedSignedIn() && isValidId(postId);
+        allow list: if isVerifiedSignedIn();
         allow create: if isVerifiedSignedIn()
           && isValidId(postId)
           && likeUid == request.auth.uid
@@ -411,7 +427,8 @@ service cloud.firestore {
       }
 
       match /comments/{commentId} {
-        allow get, list: if isVerifiedSignedIn() && isValidId(postId);
+        allow get: if isVerifiedSignedIn() && isValidId(postId);
+        allow list: if isVerifiedSignedIn();
 
         allow create: if isVerifiedSignedIn()
           && isValidId(postId)
@@ -443,7 +460,8 @@ service cloud.firestore {
     }
 
     match /sahabaReposts/{repostId} {
-      allow get, list: if isVerifiedSignedIn() && isValidId(repostId);
+      allow get: if isVerifiedSignedIn() && isValidId(repostId);
+      allow list: if isVerifiedSignedIn();
 
       allow create: if isVerifiedSignedIn()
         && isValidId(repostId)
@@ -483,7 +501,8 @@ service cloud.firestore {
     }
 
     match /sahabaFollows/{followId} {
-      allow get, list: if isVerifiedSignedIn() && isValidId(followId);
+      allow get: if isVerifiedSignedIn() && isValidId(followId);
+      allow list: if isVerifiedSignedIn();
 
       allow create: if isVerifiedSignedIn()
         && isValidId(followId)
@@ -517,7 +536,8 @@ service cloud.firestore {
         && (!incoming().keys().hasAny(['note'])
           || (incoming().note is string && incoming().note.size() <= 500));
 
-      allow get, list: if isAdmin() && isValidId(reportId);
+      allow get: if isAdmin() && isValidId(reportId);
+      allow list: if isAdmin();
       allow update: if isAdmin() && isValidId(reportId);
       allow delete: if false;
     }
