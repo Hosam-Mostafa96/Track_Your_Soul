@@ -36,6 +36,16 @@ export const LAST_SEEN_CHANGELOG_KEY = 'last_seen_notification_id';
  */
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    id: 37,
+    version: 'v5.9',
+    dateLabel: 'حديثاً',
+    category: 'feature',
+    title: 'ورد المراجعة اللي يفوتك بيفضل مستني',
+    message:
+      'في «الحفظ والإتقان»: اللي بيتطلب منك مراجعته بيفضل هو هو كل يوم لحد ما تعلّمه «تم»، ويتجمع في بطاقة «ورد مستني من أيام فاتت» حتى لو عدّت أسابيع. مفيش ورد جديد بيتضاف قبل ما تخلّص اللي فات.',
+    icon: 'book',
+  },
+  {
     id: 36,
     version: 'v5.8',
     dateLabel: 'حديثاً',

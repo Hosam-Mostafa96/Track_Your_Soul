@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { DailyLog, ReflectionNote } from '../types';
 import { MushafEdition, convertPageBetweenEditions } from '../utils/quranData';
+import { computeMurajaaPlan, toDateKey } from '../utils/quranMurajaa';
 import { QuranTadabbur } from './QuranTadabbur';
 import { QuranWardPlanner } from './QuranWardPlanner';
 import { QuranKhatmatHistory } from './QuranKhatmatHistory';
@@ -617,42 +618,48 @@ const QuranPage: React.FC<QuranPageProps> = ({ log, logs, plan, onUpdatePlan, on
   }, [currentIndex, hifzUnit]);
 
   // منطق مراجعة المحفوظ القديم (تقسيم على 7 أيام تبدأ من الأحد)
+  // اللي بيتطلب مراجعته بيفضل هو هو لحد ما يتعلّم «تم»، ومفيش ورد جديد قبل كده
   const murajaaData = useMemo(() => {
     const list = hifzUnit === 'page' ? QURAN_PAGES_LIST : QURAN_PORTIONS_NAMES;
-    const buffer = hifzUnit === 'page' ? 25 : 11; 
-    
-    if (currentIndex <= buffer) return null;
-    
-    const totalOldPortions = currentIndex - buffer;
-    
-    // JS getDay(): الأحد=0، الاثنين=1، ... السبت=6
-    const cycleDay = new Date().getDay(); 
-    
-    // عدد الأرباع التي يجب مراجعتها يومياً (قسمة على 7)
-    const dailyQuota = Math.ceil(totalOldPortions / 7);
-    
-    // تحديد البداية والنهاية لمراجعة اليوم بناءً على cycleDay (0=Sunday)
-    const startIndex = cycleDay * dailyQuota;
-    const endIndex = Math.min(startIndex + dailyQuota, totalOldPortions);
-    
-    if (startIndex >= totalOldPortions) return null;
- 
-    const items = [];
-    for (let i = startIndex; i < endIndex; i++) {
-        items.push({
-            id: `mur_${i + 1}`,
-            label: list[i]
-        });
-    }
- 
-    return { 
-      items,
-      total: totalOldPortions,
+    const buffer = hifzUnit === 'page' ? 25 : 11;
+
+    return computeMurajaaPlan({
+      list,
+      currentIndex,
+      buffer,
+      todayKey: log.date || toDateKey(new Date()),
       unitLabel: hifzUnit === 'page' ? 'صفحات' : 'أرباع',
-      quota: items.length,
-      dayName: ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][cycleDay]
-    };
-  }, [currentIndex, hifzUnit]);
+      logs,
+    });
+  }, [currentIndex, hifzUnit, logs, log.date]);
+
+  const backlogRemaining = murajaaData
+    ? murajaaData.backlog.filter((item) => !quranData.tasksCompleted?.includes(item.id)).length
+    : 0;
+
+  const renderMurajaaItem = (item: { id: string; label: string }, carried = false) => {
+    const done = quranData.tasksCompleted?.includes(item.id);
+    return (
+      <button
+        key={item.id}
+        onClick={() => toggleTask(item.id)}
+        className={`w-full flex items-center justify-between p-4 rounded-2xl border transition-all text-right ${
+          done
+            ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-100'
+            : carried
+              ? 'bg-amber-400/10 border-amber-300/20 text-amber-50 hover:bg-amber-400/20'
+              : 'bg-white/5 border-white/5 text-slate-300 hover:bg-white/10'
+        }`}
+      >
+        <span className="text-[10px] font-bold header-font leading-relaxed">{item.label}</span>
+        {done ? (
+          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+        ) : (
+          <Circle className="w-4 h-4 text-white/20" />
+        )}
+      </button>
+    );
+  };
 
   const hifzSteps = [
     { id: 'prev_repeat', label: 'تكرار محفوظ الأمس ٥ مرات', desc: 'لربط محفوظ اليوم بما سبقه وتثبيته', icon: <History className="w-4 h-4" /> },
@@ -957,36 +964,54 @@ const QuranPage: React.FC<QuranPageProps> = ({ log, logs, plan, onUpdatePlan, on
                 <History className="w-6 h-6 text-emerald-400" />
                 <div>
                   <h3 className="text-lg font-bold header-font leading-tight">مراجعة المحفوظ القديم</h3>
-                  <p className="text-[9px] text-emerald-300/60 font-bold uppercase">يتم ختم مراجعة قديمك كل 7 أيام (بداية الأسبوع: الأحد)</p>
+                  <p className="text-[9px] text-emerald-300/60 font-bold uppercase">يتم ختم مراجعة قديمك كل 7 أيام (بداية الأسبوع: الأحد) — واللي يفوت بيفضل مستني لحد ما تعلّمه «تم»</p>
                 </div>
               </div>
               
               {murajaaData ? (
                 <div className="space-y-6">
-                  <div className="p-5 bg-white/10 backdrop-blur-md rounded-2xl border border-white/10 shadow-inner">
-                    <div className="flex items-center justify-between mb-4">
-                      <div className="bg-emerald-500 text-emerald-950 px-3 py-1 rounded-full text-[10px] font-black header-font">ورد يوم {murajaaData.dayName}</div>
-                      <div className="text-[10px] font-bold text-emerald-300 italic">{`(${murajaaData.quota} ${murajaaData.unitLabel} اليوم)`}</div>
-                    </div>
-                    
-                    <div className="space-y-2">
-                        {murajaaData.items.map((item) => (
-                            <button 
-                                key={item.id} 
-                                onClick={() => toggleTask(item.id)} 
-                                className={`w-full flex items-center justify-between p-4 rounded-2xl border transition-all text-right ${quranData.tasksCompleted?.includes(item.id) ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-100' : 'bg-white/5 border-white/5 text-slate-300 hover:bg-white/10'}`}
-                            >
-                                <span className="text-[10px] font-bold header-font leading-relaxed">{item.label}</span>
-                                {quranData.tasksCompleted?.includes(item.id) ? (
-                                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                                ) : (
-                                    <Circle className="w-4 h-4 text-white/20" />
-                                )}
-                            </button>
+                  {murajaaData.backlogByDay.length > 0 ? (
+                    <div className="p-5 bg-amber-400/10 backdrop-blur-md rounded-2xl border border-amber-300/30 shadow-inner">
+                      <div className="flex items-center justify-between gap-2 mb-4">
+                        <div className="flex items-center gap-2">
+                          <Clock className="w-4 h-4 text-amber-300 shrink-0" />
+                          <h4 className="text-[11px] font-black header-font text-amber-100 leading-tight">ورد مستني من أيام فاتت</h4>
+                        </div>
+                        <div className="bg-amber-400 text-amber-950 px-2.5 py-1 rounded-full text-[10px] font-black header-font shrink-0">{`${backlogRemaining} ${murajaaData.unitLabel} لسه`}</div>
+                      </div>
+
+                      <div className="space-y-4">
+                        {murajaaData.backlogByDay.map((group) => (
+                          <div key={group.dateKey} className="space-y-2">
+                            <p className="text-[10px] font-bold text-amber-200/80">{`ورد يوم ${group.dayName}`}</p>
+                            {group.items.map((item) => renderMurajaaItem(item, true))}
+                          </div>
                         ))}
+                      </div>
+
+                      <p className="mt-3 text-[10px] text-amber-100/70 font-bold leading-relaxed">
+                        نفس الورد بيفضل مستني كل يوم لحد ما تعلّمه «تم»، ومفيش ورد جديد بيتضاف غير لما تخلّصه.
+                      </p>
                     </div>
-                  </div>
-                  
+                  ) : murajaaData.todayItems.length > 0 ? (
+                    <div className="p-5 bg-white/10 backdrop-blur-md rounded-2xl border border-white/10 shadow-inner">
+                      <div className="flex items-center justify-between mb-4">
+                        <div className="bg-emerald-500 text-emerald-950 px-3 py-1 rounded-full text-[10px] font-black header-font">ورد يوم {murajaaData.dayName}</div>
+                        <div className="text-[10px] font-bold text-emerald-300 italic">{`(${murajaaData.quota} ${murajaaData.unitLabel} اليوم)`}</div>
+                      </div>
+
+                      <div className="space-y-2">
+                        {murajaaData.todayItems.map((item) => renderMurajaaItem(item))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-4 bg-white/5 rounded-2xl border border-dashed border-white/10 text-center">
+                      <p className="text-[10px] text-emerald-300/80 font-bold leading-relaxed">
+                        مفيش ورد جديد مخصص للنهاردة — القديم كله اتقسم على أيام الأسبوع.
+                      </p>
+                    </div>
+                  )}
+
                   <div className="p-4 bg-white/5 rounded-2xl border border-white/10 text-center">
                      <p className="text-[10px] text-slate-400 font-bold">إجمالي محفوظك القديم الحالي: <span className="text-emerald-400">{murajaaData.total}</span> {murajaaData.unitLabel}.</p>
                   </div>
