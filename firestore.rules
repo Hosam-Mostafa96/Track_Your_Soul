@@ -372,7 +372,6 @@ service cloud.firestore {
         );
 
       allow list: if isVerifiedSignedIn()
-        && isValidId(postId)
         && (
           existing().status == 'active'
           || existing().authorId == request.auth.uid
@@ -397,7 +396,8 @@ service cloud.firestore {
         && (existing().authorId == request.auth.uid || isAdmin());
 
       match /likes/{likeUid} {
-        allow get, list: if isVerifiedSignedIn() && isValidId(postId);
+        allow get: if isVerifiedSignedIn() && isValidId(postId);
+        allow list: if isVerifiedSignedIn();
         allow create: if isVerifiedSignedIn()
           && isValidId(postId)
           && likeUid == request.auth.uid
@@ -411,7 +411,8 @@ service cloud.firestore {
       }
 
       match /comments/{commentId} {
-        allow get, list: if isVerifiedSignedIn() && isValidId(postId);
+        allow get: if isVerifiedSignedIn() && isValidId(postId);
+        allow list: if isVerifiedSignedIn();
 
         allow create: if isVerifiedSignedIn()
           && isValidId(postId)
@@ -443,7 +444,8 @@ service cloud.firestore {
     }
 
     match /sahabaReposts/{repostId} {
-      allow get, list: if isVerifiedSignedIn() && isValidId(repostId);
+      allow get: if isVerifiedSignedIn() && isValidId(repostId);
+      allow list: if isVerifiedSignedIn();
 
       allow create: if isVerifiedSignedIn()
         && isValidId(repostId)
@@ -483,7 +485,8 @@ service cloud.firestore {
     }
 
     match /sahabaFollows/{followId} {
-      allow get, list: if isVerifiedSignedIn() && isValidId(followId);
+      allow get: if isVerifiedSignedIn() && isValidId(followId);
+      allow list: if isVerifiedSignedIn();
 
       allow create: if isVerifiedSignedIn()
         && isValidId(followId)
@@ -517,7 +520,8 @@ service cloud.firestore {
         && (!incoming().keys().hasAny(['note'])
           || (incoming().note is string && incoming().note.size() <= 500));
 
-      allow get, list: if isAdmin() && isValidId(reportId);
+      allow get: if isAdmin() && isValidId(reportId);
+      allow list: if isAdmin();
       allow update: if isAdmin() && isValidId(reportId);
       allow delete: if false;
     }
