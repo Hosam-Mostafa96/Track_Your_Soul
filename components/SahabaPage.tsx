@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bookmark,
   BookOpen,
@@ -89,6 +90,10 @@ function timeAgo(date: Date | null): string {
 interface SahabaPageProps {
   user: User | null;
 }
+
+/** الشيتات بتترسم على body مباشرة، عشان تخرج من أي stacking context جوه الصفحة. */
+const SheetPortal: React.FC<{ children: React.ReactNode }> = ({ children }) =>
+  createPortal(children, document.body);
 
 const SahabaPage: React.FC<SahabaPageProps> = ({ user }) => {
   const uid = currentUid();
@@ -934,6 +939,7 @@ const PostDetail: React.FC<{
   };
 
   return (
+    <SheetPortal>
     <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl h-[90dvh] sm:h-auto sm:max-h-[85vh] flex flex-col">
         <div className="flex items-center justify-between p-4 border-b border-slate-100">
@@ -1072,6 +1078,7 @@ const PostDetail: React.FC<{
         </div>
       </div>
     </div>
+    </SheetPortal>
   );
 };
 
@@ -1105,6 +1112,7 @@ const ProfileSheet: React.FC<{
   }, [target.uid]);
 
   return (
+    <SheetPortal>
     <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="w-full max-w-sm bg-white rounded-3xl p-5 space-y-3">
         <div className="flex items-start justify-between">
@@ -1141,6 +1149,7 @@ const ProfileSheet: React.FC<{
         )}
       </div>
     </div>
+    </SheetPortal>
   );
 };
 
@@ -1172,6 +1181,7 @@ const ReportSheet: React.FC<{
   };
 
   return (
+    <SheetPortal>
     <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="w-full max-w-sm bg-white rounded-3xl p-5 space-y-3">
         <div className="flex items-center justify-between">
@@ -1237,6 +1247,7 @@ const ReportSheet: React.FC<{
         )}
       </div>
     </div>
+    </SheetPortal>
   );
 };
 
