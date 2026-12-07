@@ -27,7 +27,8 @@ import {
   Target,
   Shield,
   TrendingUp,
-  CheckSquare
+  CheckSquare,
+  Users
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { arSA as ar } from 'date-fns/locale';
@@ -52,6 +53,7 @@ import Statistics from './components/Statistics';
 import BookLibrary from './components/BookLibrary';
 import Subha from './components/Subha';
 import QuranPage from './components/QuranPage';
+import SahabaPage from './components/SahabaPage';
 import Notifications from './components/Notifications';
 import HeartTazkiya from './components/HeartTazkiya';
 import AthkarRead from './components/AthkarRead';
@@ -124,7 +126,7 @@ const markCelebrationSeen = (key: string): boolean => {
 };
 
 const App: React.FC = () => {
-  type Tab = 'dashboard' | 'tasks' | 'fortress' | 'entry' | 'athkar' | 'forty' | 'heart' | 'leaderboard' | 'timer' | 'subha' | 'quran' | 'library' | 'stats' | 'notes' | 'profile' | 'history' | 'contact' | 'guide' | 'notifications';
+  type Tab = 'dashboard' | 'tasks' | 'fortress' | 'entry' | 'athkar' | 'forty' | 'heart' | 'leaderboard' | 'timer' | 'subha' | 'quran' | 'sahaba' | 'library' | 'stats' | 'notes' | 'profile' | 'history' | 'contact' | 'guide' | 'notifications';
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
   const [logs, setLogs] = useState<Record<string, DailyLog>>({});
 
@@ -539,6 +541,7 @@ const App: React.FC = () => {
           onFullScreenChange={setIsMushafFullScreen}
         />
       );
+      case 'sahaba': return <SahabaPage user={user} />;
       case 'library': return <BookLibrary books={books} onAddBook={handleAddBook} onDeleteBook={handleDeleteBook} onUpdateProgress={(id, pages) => { const b = books.find(x => x.id === id); if(b) handleUpdateBookProgress(b, pages); }} />;
       case 'stats': return <Statistics user={user} logs={logs} weights={weights} books={books} lastSyncTime={lastCloudSync} onManualSync={(f) => syncToCloud(logs, books, f)} />;
       case 'notes': return <Reflections log={currentLog} onUpdate={updateLog} />;
@@ -687,6 +690,7 @@ const App: React.FC = () => {
                 {id: 'entry', icon: PenLine, label: 'تسجيل'},
                 {id: 'athkar', icon: ScrollText, label: 'الأذكار'},
                 {id: 'quran', icon: BookOpen, label: 'القرآن'},
+                {id: 'sahaba', icon: Users, label: 'صحبة'},
                 {id: 'leaderboard', icon: Medal, label: 'المنافسة'},
                 {id: 'fortress', icon: Shield, label: 'قلعة الإيمان'},
                 {id: 'forty', icon: Target, label: 'تحدي الأربعين'},
@@ -808,4 +812,3 @@ const App: React.FC = () => {
 };
 
 export default App;
-
