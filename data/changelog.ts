@@ -36,6 +36,16 @@ export const LAST_SEEN_CHANGELOG_KEY = 'last_seen_notification_id';
  */
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    id: 38,
+    version: 'v6.0',
+    dateLabel: 'حديثاً',
+    category: 'feature',
+    title: 'صحبة: مجتمع أوراد بقى جوه التطبيق',
+    message:
+      'صفحة جديدة في الشريط السفلي بعد القرآن: اكتب بوست أو تدبر، تابع اللي بتحب تقرا له، واعمل إعجاب وتعليق وريبوست وحفظ. تقدر تخلي البوست خاص بيك لو مش عايز تنشره.',
+    icon: 'sparkles',
+  },
+  {
     id: 37,
     version: 'v5.9',
     dateLabel: 'حديثاً',
