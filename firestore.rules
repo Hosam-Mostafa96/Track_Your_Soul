@@ -290,7 +290,8 @@ service cloud.firestore {
           'source',
           'quote',
           'originalPostId',
-          'originalAuthorId'
+          'originalAuthorId',
+          'linkPreview'
         ])
         && incoming().authorId == request.auth.uid
         && isValidDisplayName(incoming().authorName)
@@ -304,7 +305,22 @@ service cloud.firestore {
         && (!incoming().keys().hasAny(['linkUrl'])
           || (incoming().linkUrl is string
             && incoming().linkUrl.size() <= 500
-            && incoming().linkUrl.matches('^https://')))
+            && incoming().linkUrl.matches('^https://.*')))
+        && (!incoming().keys().hasAny(['linkPreview'])
+          || (incoming().linkPreview is map
+            && incoming().linkPreview.keys().hasOnly(['title', 'description', 'siteName', 'imageUrl', 'domain'])
+            && (!incoming().linkPreview.keys().hasAny(['title'])
+              || (incoming().linkPreview.title is string && incoming().linkPreview.title.size() <= 200))
+            && (!incoming().linkPreview.keys().hasAny(['description'])
+              || (incoming().linkPreview.description is string && incoming().linkPreview.description.size() <= 400))
+            && (!incoming().linkPreview.keys().hasAny(['siteName'])
+              || (incoming().linkPreview.siteName is string && incoming().linkPreview.siteName.size() <= 60))
+            && (!incoming().linkPreview.keys().hasAny(['imageUrl'])
+              || (incoming().linkPreview.imageUrl is string
+                && incoming().linkPreview.imageUrl.size() <= 500
+                && incoming().linkPreview.imageUrl.matches('^https://.*')))
+            && (!incoming().linkPreview.keys().hasAny(['domain'])
+              || (incoming().linkPreview.domain is string && incoming().linkPreview.domain.size() <= 120))))
         && (!incoming().keys().hasAny(['quote'])
           || (incoming().quote is map
             && incoming().quote.keys().hasAll(['postId', 'authorName', 'body'])
