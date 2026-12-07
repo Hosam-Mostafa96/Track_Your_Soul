@@ -934,7 +934,7 @@ const PostDetail: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
       <div className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-3xl h-[90dvh] sm:h-auto sm:max-h-[85vh] flex flex-col">
         <div className="flex items-center justify-between p-4 border-b border-slate-100">
           <p className="header-font font-black text-sm text-slate-800">البوست والتعليقات</p>
@@ -1047,7 +1047,7 @@ const PostDetail: React.FC<{
           </div>
         </div>
 
-        <div className="p-3 border-t border-slate-100">
+        <div className="p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] border-t border-slate-100">
           {error && <p className="text-[10px] font-bold text-rose-600 mb-1">{error}</p>}
           <div className="flex items-end gap-2">
             <textarea
@@ -1105,7 +1105,7 @@ const ProfileSheet: React.FC<{
   }, [target.uid]);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="w-full max-w-sm bg-white rounded-3xl p-5 space-y-3">
         <div className="flex items-start justify-between">
           <span className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-lg font-black header-font">
@@ -1172,7 +1172,7 @@ const ReportSheet: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="w-full max-w-sm bg-white rounded-3xl p-5 space-y-3">
         <div className="flex items-center justify-between">
           <p className="header-font font-black text-sm text-slate-800">إبلاغ</p>
