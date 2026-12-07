@@ -378,7 +378,7 @@ service cloud.firestore {
     match /sahabaPosts/{postId} {
       // قراءة بوست واحد أو قائمة: النشط للكل، والخاص لصاحبه، والمخفي للمشرف.
       // البوست المتمسوح لازم يرجّع «مش موجود» بدل permission-denied.
-      allow get: if isVerifiedSignedIn()
+      allow get: if isSignedIn()
         && isValidId(postId)
         && (
           !exists(/databases/$(database)/documents/sahabaPosts/$(postId))
@@ -387,18 +387,18 @@ service cloud.firestore {
           || isAdmin()
         );
 
-      allow list: if isVerifiedSignedIn()
+      allow list: if isSignedIn()
         && (
           existing().status == 'active'
           || existing().authorId == request.auth.uid
           || isAdmin()
         );
 
-      allow create: if isVerifiedSignedIn()
+      allow create: if isSignedIn()
         && isValidId(postId)
         && isValidNewPost();
 
-      allow update: if isVerifiedSignedIn()
+      allow update: if isSignedIn()
         && isValidId(postId)
         && (
           isAuthorEdit()
@@ -407,30 +407,30 @@ service cloud.firestore {
           || isAdminModeration()
         );
 
-      allow delete: if isVerifiedSignedIn()
+      allow delete: if isSignedIn()
         && isValidId(postId)
         && (existing().authorId == request.auth.uid || isAdmin());
 
       match /likes/{likeUid} {
-        allow get: if isVerifiedSignedIn() && isValidId(postId);
-        allow list: if isVerifiedSignedIn();
-        allow create: if isVerifiedSignedIn()
+        allow get: if isSignedIn() && isValidId(postId);
+        allow list: if isSignedIn();
+        allow create: if isSignedIn()
           && isValidId(postId)
           && likeUid == request.auth.uid
           && incoming().keys().hasOnly(['uid', 'createdAt'])
           && incoming().uid == request.auth.uid
           && incoming().createdAt == request.time;
-        allow delete: if isVerifiedSignedIn()
+        allow delete: if isSignedIn()
           && isValidId(postId)
           && likeUid == request.auth.uid;
         allow update: if false;
       }
 
       match /comments/{commentId} {
-        allow get: if isVerifiedSignedIn() && isValidId(postId);
-        allow list: if isVerifiedSignedIn();
+        allow get: if isSignedIn() && isValidId(postId);
+        allow list: if isSignedIn();
 
-        allow create: if isVerifiedSignedIn()
+        allow create: if isSignedIn()
           && isValidId(postId)
           && isValidId(commentId)
           && incoming().keys().hasOnly(['authorId', 'authorName', 'body', 'status', 'createdAt'])
@@ -448,7 +448,7 @@ service cloud.firestore {
           && incoming().status in ['active', 'hidden', 'removed'];
 
         // صاحب التعليق أو صاحب البوست أو المشرف.
-        allow delete: if isVerifiedSignedIn()
+        allow delete: if isSignedIn()
           && isValidId(postId)
           && isValidId(commentId)
           && (
@@ -460,10 +460,10 @@ service cloud.firestore {
     }
 
     match /sahabaReposts/{repostId} {
-      allow get: if isVerifiedSignedIn() && isValidId(repostId);
-      allow list: if isVerifiedSignedIn();
+      allow get: if isSignedIn() && isValidId(repostId);
+      allow list: if isSignedIn();
 
-      allow create: if isVerifiedSignedIn()
+      allow create: if isSignedIn()
         && isValidId(repostId)
         && repostId == request.auth.uid + '_' + incoming().postId
         && incoming().keys().hasOnly(['uid', 'postId', 'authorId', 'createdAt'])
@@ -473,7 +473,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && exists(/databases/$(database)/documents/sahabaPosts/$(incoming().postId));
 
-      allow delete: if isVerifiedSignedIn()
+      allow delete: if isSignedIn()
         && isValidId(repostId)
         && existing().uid == request.auth.uid;
 
@@ -481,17 +481,17 @@ service cloud.firestore {
     }
 
     match /sahabaProfiles/{uid} {
-      allow get: if isVerifiedSignedIn() && isValidId(uid);
+      allow get: if isSignedIn() && isValidId(uid);
       allow list: if false;
 
-      allow create: if isVerifiedSignedIn()
+      allow create: if isSignedIn()
         && uid == request.auth.uid
         && incoming().keys().hasOnly(['displayName', 'createdAt', 'updatedAt'])
         && isValidDisplayName(incoming().displayName)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isVerifiedSignedIn()
+      allow update: if isSignedIn()
         && uid == request.auth.uid
         && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
         && isValidDisplayName(incoming().displayName)
@@ -501,10 +501,10 @@ service cloud.firestore {
     }
 
     match /sahabaFollows/{followId} {
-      allow get: if isVerifiedSignedIn() && isValidId(followId);
-      allow list: if isVerifiedSignedIn();
+      allow get: if isSignedIn() && isValidId(followId);
+      allow list: if isSignedIn();
 
-      allow create: if isVerifiedSignedIn()
+      allow create: if isSignedIn()
         && isValidId(followId)
         && followId == request.auth.uid + '_' + incoming().followingId
         && incoming().keys().hasOnly(['followerId', 'followingId', 'createdAt'])
@@ -514,7 +514,7 @@ service cloud.firestore {
         && incoming().followingId != request.auth.uid
         && incoming().createdAt == request.time;
 
-      allow delete: if isVerifiedSignedIn()
+      allow delete: if isSignedIn()
         && isValidId(followId)
         && existing().followerId == request.auth.uid;
 
