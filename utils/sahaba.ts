@@ -62,11 +62,21 @@ export interface SahabaPost {
   likeCount: number;
   repostCount: number;
   createdAt: Date | null;
+  updatedAt: Date | null;
   linkUrl?: string;
+  linkPreview?: SahabaLinkPreview;
   source?: SahabaSource;
   quote?: SahabaQuote;
   originalPostId?: string;
   originalAuthorId?: string;
+}
+
+export interface SahabaLinkPreview {
+  title?: string;
+  description?: string;
+  siteName?: string;
+  imageUrl?: string;
+  domain?: string;
 }
 
 export interface SahabaComment {
@@ -112,12 +122,40 @@ function toPost(id: string, data: DocData): SahabaPost {
     likeCount: Number(data.likeCount ?? 0),
     repostCount: Number(data.repostCount ?? 0),
     createdAt: toDate(data.createdAt),
+    updatedAt: toDate(data.updatedAt),
     linkUrl: typeof data.linkUrl === 'string' ? data.linkUrl : undefined,
+    linkPreview: isLinkPreview(data.linkPreview) ? data.linkPreview : undefined,
     source: (data.source as SahabaSource | undefined) ?? undefined,
     quote: (data.quote as SahabaQuote | undefined) ?? undefined,
     originalPostId: typeof data.originalPostId === 'string' ? data.originalPostId : undefined,
     originalAuthorId: typeof data.originalAuthorId === 'string' ? data.originalAuthorId : undefined,
   };
+}
+
+function isLinkPreview(value: unknown): value is SahabaLinkPreview {
+  if (!value || typeof value !== 'object') return false;
+  const raw = value as Record<string, unknown>;
+  const fields = ['title', 'description', 'siteName', 'imageUrl', 'domain'];
+  return fields.every((key) => raw[key] === undefined || typeof raw[key] === 'string');
+}
+
+/** بنجيب معاينة اللينك من الـ endpoint بتاعنا، مش من المتصفح مباشرة. */
+export async function fetchLinkPreview(url: string): Promise<SahabaLinkPreview | null> {
+  try {
+    const response = await fetch(`/api/link-preview?url=${encodeURIComponent(url)}`);
+    if (!response.ok) return null;
+    const data = (await response.json()) as SahabaLinkPreview;
+    const preview: SahabaLinkPreview = {};
+    if (typeof data.title === 'string' && data.title.trim()) preview.title = data.title.trim();
+    if (typeof data.description === 'string' && data.description.trim()) preview.description = data.description.trim();
+    if (typeof data.siteName === 'string' && data.siteName.trim()) preview.siteName = data.siteName.trim();
+    if (typeof data.imageUrl === 'string' && /^https?:\/\//.test(data.imageUrl)) preview.imageUrl = data.imageUrl;
+    if (typeof data.domain === 'string' && data.domain.trim()) preview.domain = data.domain.trim();
+    if (!preview.title && !preview.description && !preview.imageUrl && !preview.domain) return null;
+    return preview;
+  } catch {
+    return null;
+  }
 }
 
 export function currentUid(): string | null {
@@ -319,6 +357,7 @@ export interface CreatePostInput {
   quote?: SahabaQuote;
   originalPostId?: string;
   originalAuthorId?: string;
+  linkPreview?: SahabaLinkPreview | null;
 }
 
 export async function createPost(input: CreatePostInput): Promise<string> {
@@ -341,6 +380,16 @@ export async function createPost(input: CreatePostInput): Promise<string> {
     updatedAt: serverTimestamp(),
   };
   if (link) payload.linkUrl = link;
+  if (link && input.linkPreview) {
+    const preview = input.linkPreview;
+    const stored: DocData = {};
+    if (preview.title) stored.title = preview.title.slice(0, 200);
+    if (preview.description) stored.description = preview.description.slice(0, 400);
+    if (preview.siteName) stored.siteName = preview.siteName.slice(0, 60);
+    if (preview.imageUrl) stored.imageUrl = preview.imageUrl.slice(0, 500);
+    if (preview.domain) stored.domain = preview.domain.slice(0, 120);
+    if (Object.keys(stored).length > 0) payload.linkPreview = stored;
+  }
   if (input.source) payload.source = input.source;
   if (input.quote) payload.quote = input.quote;
   if (input.originalPostId && input.originalAuthorId) {
@@ -353,6 +402,20 @@ export async function createPost(input: CreatePostInput): Promise<string> {
 }
 
 /** إعجاب أو إلغاؤه: مستند الإعجاب وعدّاد البوست في نفس الدفعة. */
+/** تعديل نص البوست — النص بس، والمصدر/الاقتباس بيفضلوا زي ما هما. */
+export async function editPost(post: SahabaPost, body: string): Promise<void> {
+  const uid = currentUid();
+  if (!uid) throw new Error('لازم تسجل دخول الأول');
+  if (post.authorId !== uid) throw new Error('مش من حقك تعدل البوست ده');
+  const text = body.trim();
+  if (!text) throw new Error('البوست فاضي');
+  if (text.length > MAX_POST_LENGTH) throw new Error('البوست أطول من المسموح');
+  await updateDoc(doc(db, POSTS, post.id), {
+    body: text,
+    updatedAt: serverTimestamp(),
+  });
+}
+
 export async function toggleLike(post: SahabaPost, liked: boolean): Promise<void> {
   const uid = currentUid();
   if (!uid) throw new Error('لازم تسجل دخول الأول');
@@ -512,4 +575,4 @@ export async function loadPostsByIds(uid: string, ids: string[]): Promise<Sahaba
   );
   const found = posts.filter((post): post is SahabaPost => post !== null);
   return withMyState(found, uid);
-                      }
+}
