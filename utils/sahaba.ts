@@ -16,6 +16,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
+import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../firebase';
 
 /**
@@ -705,9 +706,25 @@ export async function loadNotifications(uid: string): Promise<SahabaNotification
   });
 }
 
+/** بيستنى استرجاع جلسة الدخول لو لسه بتحصل، عشان عدّاد الجرس ميطلعش صفر غلط. */
+async function waitForUid(): Promise<string | null> {
+  if (auth.currentUser) return auth.currentUser.uid;
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (uid: string | null) => {
+      if (done) return;
+      done = true;
+      unsubscribe();
+      resolve(uid);
+    };
+    const unsubscribe = onAuthStateChanged(auth, (user) => finish(user ? user.uid : null));
+    setTimeout(() => finish(auth.currentUser?.uid ?? null), 4000);
+  });
+}
+
 /** عدد التنبيهات اللي لسه ما اتقرتش — بيتنادى من جرس الإشعارات. */
 export async function countUnreadNotifications(): Promise<number> {
-  const uid = currentUid();
+  const uid = await waitForUid();
   if (!uid) return 0;
   try {
     const snap = await getCountFromServer(
