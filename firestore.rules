@@ -529,7 +529,7 @@ service cloud.firestore {
     match /sahabaNotifications/{uid}/items/{itemId} {
       function isNotificationPayload(recipientId) {
         return incoming().keys().hasAll(['recipientId', 'actorId', 'actorName', 'type', 'postId', 'read', 'createdAt'])
-          && incoming().keys().hasOnly(['recipientId', 'actorId', 'actorName', 'type', 'postId', 'postExcerpt', 'commentText', 'read', 'createdAt'])
+          && incoming().keys().hasOnly(['recipientId', 'actorId', 'actorName', 'type', 'postId', 'postExcerpt', 'commentText', 'commentId', 'quotePostId', 'read', 'createdAt'])
           && incoming().recipientId == recipientId
           && incoming().actorId == request.auth.uid
           && incoming().actorId != recipientId
@@ -545,19 +545,51 @@ service cloud.firestore {
           && (!incoming().keys().hasAny(['postExcerpt'])
             || (incoming().postExcerpt is string && incoming().postExcerpt.size() <= 200))
           && (!incoming().keys().hasAny(['commentText'])
-            || (incoming().commentText is string && incoming().commentText.size() <= 300));
+            || (incoming().commentText is string && incoming().commentText.size() <= 2000))
+          && (!incoming().keys().hasAny(['commentId'])
+            || (incoming().commentId is string && isValidId(incoming().commentId)))
+          && (!incoming().keys().hasAny(['quotePostId'])
+            || (incoming().quotePostId is string && isValidId(incoming().quotePostId)));
+      }
+
+      // التنبيه لازم يكون مبني على تفاعل حقيقي من نفس المتفاعل على نفس البوست.
+      function hasRealInteraction() {
+        return (incoming().type != 'like'
+            || existsAfter(/databases/$(database)/documents/sahabaPosts/$(incoming().postId)/likes/$(request.auth.uid)))
+          && (incoming().type != 'repost'
+            || existsAfter(/databases/$(database)/documents/sahabaReposts/$(request.auth.uid + '_' + incoming().postId)))
+          && (incoming().type != 'comment'
+            || (incoming().keys().hasAny(['commentId'])
+              && exists(/databases/$(database)/documents/sahabaPosts/$(incoming().postId)/comments/$(incoming().commentId))
+              && get(/databases/$(database)/documents/sahabaPosts/$(incoming().postId)/comments/$(incoming().commentId)).data.authorId == request.auth.uid
+              && incoming().keys().hasAny(['commentText'])
+              && get(/databases/$(database)/documents/sahabaPosts/$(incoming().postId)/comments/$(incoming().commentId)).data.body == incoming().commentText))
+          && (incoming().type != 'quote'
+            || (incoming().keys().hasAny(['quotePostId'])
+              && exists(/databases/$(database)/documents/sahabaPosts/$(incoming().quotePostId))
+              && get(/databases/$(database)/documents/sahabaPosts/$(incoming().quotePostId)).data.authorId == request.auth.uid
+              && get(/databases/$(database)/documents/sahabaPosts/$(incoming().quotePostId)).data.originalPostId == incoming().postId));
+      }
+
+      // الاسم المعروض لازم يطابق بروفايل المتفاعل لو البروفايل موجود.
+      function actorNameIsFromProfile() {
+        return !exists(/databases/$(database)/documents/sahabaProfiles/$(request.auth.uid))
+          || get(/databases/$(database)/documents/sahabaProfiles/$(request.auth.uid)).data.displayName == incoming().actorName;
       }
 
       allow get, list: if isSignedIn() && isValidId(uid) && uid == request.auth.uid;
 
-      allow create, update: if isSignedIn()
+      allow create: if isSignedIn()
         && isValidId(uid)
         && isValidId(itemId)
+        && itemId == incoming().type + '_' + request.auth.uid + '_' + incoming().postId
         && isNotificationPayload(uid)
+        && hasRealInteraction()
+        && actorNameIsFromProfile()
         && exists(/databases/$(database)/documents/sahabaPosts/$(incoming().postId))
         && get(/databases/$(database)/documents/sahabaPosts/$(incoming().postId)).data.authorId == uid;
 
-      // صاحب البوست بيعلّم التنبيه مقروء، ومش بيغيّر أي حاجة تانية.
+      // المستلم بس بيعلّم التنبيه مقروء؛ المتفاعل ميقدرش يعدّل تنبيه بعد ما كتبه.
       allow update: if isSignedIn()
         && isValidId(uid)
         && uid == request.auth.uid
