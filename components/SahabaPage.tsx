@@ -1209,13 +1209,15 @@ const ReportSheet: React.FC<{
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
   const [done, setDone] = useState(false);
+  const [already, setAlready] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
     setSending(true);
     setError(null);
     try {
-      await reportContent({ targetType: target.type, targetId: target.id, reason, note });
+      const result = await reportContent({ targetType: target.type, targetId: target.id, reason, note });
+      setAlready(result === 'already');
       setDone(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'مش عارفين نبعت البلاغ');
@@ -1237,7 +1239,9 @@ const ReportSheet: React.FC<{
 
         {done ? (
           <>
-            <p className="text-xs text-slate-600">وصلنا البلاغ، شكرًا لك. هنراجعه.</p>
+            <p className="text-xs text-slate-600">
+              {already ? 'سبق أبلغت عن المحتوى ده، وهنراجعه.' : 'وصلنا البلاغ، شكرًا لك. هنراجعه.'}
+            </p>
             <button
               type="button"
               onClick={onClose}

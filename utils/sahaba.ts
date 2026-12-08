@@ -650,7 +650,7 @@ export async function reportContent(input: {
   targetId: string;
   reason: SahabaReportReason;
   note?: string;
-}): Promise<void> {
+}): Promise<'sent' | 'already'> {
   const uid = currentUid();
   if (!uid) throw new Error('لازم تسجل دخول الأول');
   const payload: DocData = {
@@ -663,7 +663,14 @@ export async function reportContent(input: {
   };
   const note = (input.note ?? '').trim();
   if (note) payload.note = note.slice(0, 500);
-  await addDoc(collection(db, REPORTS), payload);
+  // بلاغ واحد لكل (مستخدم + محتوى): الـid ثابت، والتاني بيترفض في القواعد.
+  try {
+    await setDoc(doc(db, REPORTS, `${uid}_${input.targetType}_${input.targetId}`), payload);
+    return 'sent';
+  } catch (err) {
+    if ((err as { code?: string }).code === 'permission-denied') return 'already';
+    throw err;
+  }
 }
 
 export function loadSavedIds(): string[] {

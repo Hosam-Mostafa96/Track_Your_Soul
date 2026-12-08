@@ -605,8 +605,10 @@ service cloud.firestore {
     }
 
     match /sahabaReports/{reportId} {
-      allow create: if isVerifiedSignedIn()
+      // أي مستخدم داخل (حتى المجهول) يقدر يبلّغ، وببلاغ واحد بس لكل محتوى.
+      allow create: if isSignedIn()
         && isValidId(reportId)
+        && reportId == request.auth.uid + '_' + incoming().targetType + '_' + incoming().targetId
         && incoming().keys().hasAll(['reporterId', 'targetType', 'targetId', 'reason', 'status', 'createdAt'])
         && incoming().keys().hasOnly(['reporterId', 'targetType', 'targetId', 'reason', 'status', 'createdAt', 'note'])
         && incoming().reporterId == request.auth.uid
