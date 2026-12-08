@@ -216,7 +216,7 @@ const SahabaPage: React.FC<SahabaPageProps> = ({ user }) => {
       likeCount: Math.max(0, item.post.likeCount + (nextLiked ? 1 : -1)),
     });
     try {
-      await toggleLike(item.post, item.liked);
+      await toggleLike(item.post, item.liked, myName);
     } catch {
       patchItem(item.post.id, { liked: item.liked, likeCount: item.post.likeCount });
     }
@@ -229,7 +229,7 @@ const SahabaPage: React.FC<SahabaPageProps> = ({ user }) => {
       repostCount: Math.max(0, item.post.repostCount + (nextReposted ? 1 : -1)),
     });
     try {
-      await toggleRepost(item.post, item.reposted);
+      await toggleRepost(item.post, item.reposted, myName);
     } catch {
       patchItem(item.post.id, { reposted: item.reposted, repostCount: item.post.repostCount });
     }
@@ -971,7 +971,7 @@ const PostDetail: React.FC<{
     setSending(true);
     setError(null);
     try {
-      await addComment(post.id, myName, body);
+      await addComment(post, myName, body);
       setBody('');
       const list = await loadComments(post.id);
       setComments(list);

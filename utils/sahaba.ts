@@ -16,6 +16,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
+import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../firebase';
 
 /**
@@ -28,8 +29,10 @@ const PROFILES = 'sahabaProfiles';
 const FOLLOWS = 'sahabaFollows';
 const REPOSTS = 'sahabaReposts';
 const REPORTS = 'sahabaReports';
+const NOTIFICATIONS = 'sahabaNotifications';
 
 export const FEED_PAGE_SIZE = 10;
+export const NOTIFICATIONS_PAGE_SIZE = 40;
 export const MAX_POST_LENGTH = 5000;
 export const MAX_COMMENT_LENGTH = 2000;
 export const MAX_NAME_LENGTH = 40;
@@ -38,6 +41,7 @@ export const SAVED_POSTS_KEY = 'worship_sahaba_saved';
 export type SahabaKind = 'post' | 'tadabbur' | 'dhikr';
 export type SahabaStatus = 'active' | 'private' | 'hidden' | 'removed';
 export type SahabaReportReason = 'spam' | 'abuse' | 'harassment' | 'misinfo' | 'other';
+export type SahabaNotificationType = 'like' | 'comment' | 'repost' | 'quote';
 
 export interface SahabaSource {
   kind: 'ayah' | 'dhikr';
@@ -86,6 +90,26 @@ export interface SahabaComment {
   body: string;
   createdAt: Date | null;
 }
+
+export interface SahabaNotification {
+  id: string;
+  type: SahabaNotificationType;
+  actorId: string;
+  actorName: string;
+  postId: string;
+  postExcerpt: string;
+  commentText?: string;
+  read: boolean;
+  createdAt: Date | null;
+}
+
+/** جملة التنبيه زي ما بتظهر في القائمة. */
+export const NOTIFICATION_LABEL: Record<SahabaNotificationType, string> = {
+  like: 'عمل لايك على بوستك',
+  comment: 'علّق على بوستك',
+  repost: 'أعاد نشر بوستك',
+  quote: 'اقتبس بوستك',
+};
 
 export interface SahabaFeedItem {
   post: SahabaPost;
@@ -398,6 +422,24 @@ export async function createPost(input: CreatePostInput): Promise<string> {
   }
 
   const created = await addDoc(collection(db, POSTS), payload);
+  if (input.quote && input.originalPostId && input.originalAuthorId && input.originalAuthorId !== uid) {
+    try {
+      await setDoc(
+        notificationRef(
+          input.originalAuthorId,
+          notificationId('quote', uid, input.originalPostId)
+        ),
+        notificationPayload({
+          post: { id: input.originalPostId, authorId: input.originalAuthorId, body: input.quote.body },
+          type: 'quote',
+          actorId: uid,
+          actorName: input.authorName,
+        })
+      );
+    } catch {
+      /* الاقتباس اتنشر خلاص؛ التنبيه لو فشل مش هنوقف المستخدم */
+    }
+  }
   return created.id;
 }
 
@@ -416,32 +458,76 @@ export async function editPost(post: SahabaPost, body: string): Promise<void> {
   });
 }
 
-export async function toggleLike(post: SahabaPost, liked: boolean): Promise<void> {
+function notificationId(type: SahabaNotificationType, actorId: string, postId: string): string {
+  return `${type}_${actorId}_${postId}`;
+}
+
+function notificationRef(recipientId: string, id: string) {
+  return doc(db, NOTIFICATIONS, recipientId, 'items', id);
+}
+
+/** تنبيه واحد لكل (نوع + متفاعل + بوست)، فإعادة اللايك بتحدّث نفس التنبيه بدل ما تكرره. */
+function notificationPayload(input: {
+  post: { id: string; authorId: string; body: string };
+  type: SahabaNotificationType;
+  actorId: string;
+  actorName: string;
+  commentText?: string;
+}): DocData {
+  const payload: DocData = {
+    recipientId: input.post.authorId,
+    actorId: input.actorId,
+    actorName: displayNameFor(input.actorName),
+    type: input.type,
+    postId: input.post.id,
+    postExcerpt: input.post.body.trim().slice(0, 120),
+    read: false,
+    createdAt: serverTimestamp(),
+  };
+  const commentText = (input.commentText ?? '').trim();
+  if (commentText) payload.commentText = commentText.slice(0, 200);
+  return payload;
+}
+
+export async function toggleLike(post: SahabaPost, liked: boolean, actorName: string): Promise<void> {
   const uid = currentUid();
   if (!uid) throw new Error('لازم تسجل دخول الأول');
   const postRef = doc(db, POSTS, post.id);
   const likeRef = doc(db, POSTS, post.id, 'likes', uid);
   const batch = writeBatch(db);
+  const notifyRef =
+    post.authorId && post.authorId !== uid
+      ? notificationRef(post.authorId, notificationId('like', uid, post.id))
+      : null;
   if (liked) {
     batch.delete(likeRef);
     batch.update(postRef, { likeCount: increment(-1), updatedAt: serverTimestamp() });
+    if (notifyRef) batch.delete(notifyRef);
   } else {
     batch.set(likeRef, { uid, createdAt: serverTimestamp() });
     batch.update(postRef, { likeCount: increment(1), updatedAt: serverTimestamp() });
+    if (notifyRef) {
+      batch.set(notifyRef, notificationPayload({ post, type: 'like', actorId: uid, actorName }));
+    }
   }
   await batch.commit();
 }
 
 /** ريبوست أو إلغاؤه، بنفس نمط الإعجاب. */
-export async function toggleRepost(post: SahabaPost, reposted: boolean): Promise<void> {
+export async function toggleRepost(post: SahabaPost, reposted: boolean, actorName: string): Promise<void> {
   const uid = currentUid();
   if (!uid) throw new Error('لازم تسجل دخول الأول');
   const postRef = doc(db, POSTS, post.id);
   const repostRef = doc(db, REPOSTS, `${uid}_${post.id}`);
   const batch = writeBatch(db);
+  const notifyRef =
+    post.authorId && post.authorId !== uid
+      ? notificationRef(post.authorId, notificationId('repost', uid, post.id))
+      : null;
   if (reposted) {
     batch.delete(repostRef);
     batch.update(postRef, { repostCount: increment(-1), updatedAt: serverTimestamp() });
+    if (notifyRef) batch.delete(notifyRef);
   } else {
     batch.set(repostRef, {
       uid,
@@ -450,23 +536,36 @@ export async function toggleRepost(post: SahabaPost, reposted: boolean): Promise
       createdAt: serverTimestamp(),
     });
     batch.update(postRef, { repostCount: increment(1), updatedAt: serverTimestamp() });
+    if (notifyRef) {
+      batch.set(notifyRef, notificationPayload({ post, type: 'repost', actorId: uid, actorName }));
+    }
   }
   await batch.commit();
 }
 
-export async function addComment(postId: string, authorName: string, body: string): Promise<void> {
+export async function addComment(post: SahabaPost, authorName: string, body: string): Promise<void> {
   const uid = currentUid();
   if (!uid) throw new Error('لازم تسجل دخول الأول');
   const text = body.trim();
   if (!text) throw new Error('التعليق فاضي');
   if (text.length > MAX_COMMENT_LENGTH) throw new Error('التعليق أطول من المسموح');
-  await addDoc(collection(db, POSTS, postId, 'comments'), {
+  await addDoc(collection(db, POSTS, post.id, 'comments'), {
     authorId: uid,
     authorName: displayNameFor(authorName),
     body: text,
     status: 'active',
     createdAt: serverTimestamp(),
   });
+  if (post.authorId && post.authorId !== uid) {
+    try {
+      await setDoc(
+        notificationRef(post.authorId, notificationId('comment', uid, post.id)),
+        notificationPayload({ post, type: 'comment', actorId: uid, actorName: authorName, commentText: text })
+      );
+    } catch {
+      /* التعليق اتنشر خلاص؛ التنبيه لو فشل مش هنوقف المستخدم */
+    }
+  }
 }
 
 export async function loadComments(postId: string): Promise<SahabaComment[]> {
@@ -575,4 +674,72 @@ export async function loadPostsByIds(uid: string, ids: string[]): Promise<Sahaba
   );
   const found = posts.filter((post): post is SahabaPost => post !== null);
   return withMyState(found, uid);
+}
+
+/* ---------------------------------------------------------------------------
+ * إشعارات التفاعل: لايك/تعليق/ريبوست/اقتباس على بوستاتك.
+ * كل مستخدم عنده مجموعته الخاصة (sahabaNotifications/{uid}/items)، والقواعد
+ * بتسمح لصاحب البوست بس يقرأ، وللمتفاعل يكتب تنبيه واحد لكل بوست.
+ * ------------------------------------------------------------------------- */
+
+export async function loadNotifications(uid: string): Promise<SahabaNotification[]> {
+  const snap = await getDocs(
+    query(
+      collection(db, NOTIFICATIONS, uid, 'items'),
+      orderBy('createdAt', 'desc'),
+      limitTo(NOTIFICATIONS_PAGE_SIZE)
+    )
+  );
+  return snap.docs.map((entry) => {
+    const data = entry.data() as DocData;
+    return {
+      id: entry.id,
+      type: (data.type as SahabaNotificationType) ?? 'like',
+      actorId: String(data.actorId ?? ''),
+      actorName: String(data.actorName ?? 'عضو في أوراد'),
+      postId: String(data.postId ?? ''),
+      postExcerpt: String(data.postExcerpt ?? ''),
+      commentText: typeof data.commentText === 'string' ? data.commentText : undefined,
+      read: data.read === true,
+      createdAt: toDate(data.createdAt),
+    };
+  });
+}
+
+/** بيستنى استرجاع جلسة الدخول لو لسه بتحصل، عشان عدّاد الجرس ميطلعش صفر غلط. */
+async function waitForUid(): Promise<string | null> {
+  if (auth.currentUser) return auth.currentUser.uid;
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (uid: string | null) => {
+      if (done) return;
+      done = true;
+      unsubscribe();
+      resolve(uid);
+    };
+    const unsubscribe = onAuthStateChanged(auth, (user) => finish(user ? user.uid : null));
+    setTimeout(() => finish(auth.currentUser?.uid ?? null), 4000);
+  });
+}
+
+/** عدد التنبيهات اللي لسه ما اتقرتش — بيتنادى من جرس الإشعارات. */
+export async function countUnreadNotifications(): Promise<number> {
+  const uid = await waitForUid();
+  if (!uid) return 0;
+  try {
+    const snap = await getCountFromServer(
+      query(collection(db, NOTIFICATIONS, uid, 'items'), where('read', '==', false))
+    );
+    return snap.data().count;
+  } catch {
+    return 0;
+  }
+}
+
+export async function markNotificationsRead(uid: string, ids: string[]): Promise<void> {
+  const targets = ids.slice(0, 50);
+  if (targets.length === 0) return;
+  const batch = writeBatch(db);
+  targets.forEach((id) => batch.update(doc(db, NOTIFICATIONS, uid, 'items', id), { read: true }));
+  await batch.commit();
 }

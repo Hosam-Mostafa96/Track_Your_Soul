@@ -73,6 +73,7 @@ import { getIslamicDateString, isCurrentIslamicNight } from './utils/prayerTimes
 import { AccentColorId, applyAccentColor, getStoredAccentColor } from './utils/accentTheme';
 import { getUnreadChangelogCount, markAllChangelogAsSeen } from './data/changelog';
 import WelcomeTour, { isWelcomePending, markWelcomePending, clearWelcomePending } from './components/WelcomeTour';
+import { countUnreadNotifications } from './utils/sahaba';
 
 const INITIAL_LOG = (date: string): DailyLog => ({
   date,
@@ -156,6 +157,7 @@ const App: React.FC = () => {
   const [isGlobalSyncEnabled, setIsGlobalSyncEnabled] = useState(true);
   const [isAppReady, setIsAppReady] = useState(false);
   const [hasNewNotifications, setHasNewNotifications] = useState(false);
+  const [sahabaUnread, setSahabaUnread] = useState(0);
   const [showWelcomeTour, setShowWelcomeTour] = useState<boolean>(() => isWelcomePending());
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [lastCloudSync, setLastCloudSync] = useState<string | null>(localStorage.getItem('last_cloud_sync_time'));
@@ -167,7 +169,7 @@ const App: React.FC = () => {
   const [showKaffarahModal, setShowKaffarahModal] = useState(false);
   const [accentColor, setAccentColor] = useState<AccentColorId>(() => getStoredAccentColor());
   const [unreadUpdatesCount, setUnreadUpdatesCount] = useState<number>(() => getUnreadChangelogCount());
-  const [notificationsInitialTab, setNotificationsInitialTab] = useState<'reminders' | 'changelog'>(() =>
+  const [notificationsInitialTab, setNotificationsInitialTab] = useState<'reminders' | 'sahaba' | 'changelog'>(() =>
     getUnreadChangelogCount() > 0 ? 'changelog' : 'reminders'
   );
 
@@ -183,6 +185,24 @@ const App: React.FC = () => {
       setHasNewNotifications(true);
     }
   }, [scheduledReminders.lastTriggeredItem, activeTab]);
+
+  // عدّاد تفاعلات صحبة غير المقروءة، عشان نقطة الجرس.
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      const count = await countUnreadNotifications();
+      if (active) setSahabaUnread(count);
+    };
+    void refresh();
+    const onFocus = () => {
+      void refresh();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [activeTab]);
 
   // مراقبة بداية اليوم الشرعي الجديد مع أذان المغرب وتحديث التاريخ تلقائياً
   useEffect(() => {
@@ -549,7 +569,7 @@ const App: React.FC = () => {
       case 'history': return <WorshipHistory logs={logs} weights={weights} />;
       case 'guide': return <WorshipGuide />;
       case 'contact': return <ContactUs />;
-      case 'notifications': return <Notifications onBack={() => setActiveTab('dashboard')} remindersManager={scheduledReminders} initialTab={notificationsInitialTab} unreadUpdatesCount={unreadUpdatesCount} onMarkUpdatesSeen={() => setUnreadUpdatesCount(0)} />;
+      case 'notifications': return <Notifications onBack={() => setActiveTab('dashboard')} remindersManager={scheduledReminders} initialTab={notificationsInitialTab} unreadUpdatesCount={unreadUpdatesCount} onMarkUpdatesSeen={() => setUnreadUpdatesCount(0)} sahabaUnreadCount={sahabaUnread} onMarkSahabaSeen={() => setSahabaUnread(0)} onOpenSahaba={() => setActiveTab('sahaba')} />;
       default: return null;
     }
   };
@@ -600,7 +620,7 @@ const App: React.FC = () => {
                   )}
                 </div>
               </div>
-              <div className="flex items-center gap-1 shrink-0"><PWAInstallButton variant="header" /><button onClick={() => setActiveTab('guide')} className={`p-2.5 rounded-full transition-all border ${activeTab === 'guide' ? 'bg-amber-400 text-emerald-900 border-white' : 'bg-white/10 text-white/70 border-white/20'}`}><Lightbulb className="w-5 h-5" /></button><button onClick={() => { setNotificationsInitialTab(unreadUpdatesCount > 0 ? 'changelog' : 'reminders'); setActiveTab('notifications'); setHasNewNotifications(false); }} className={`p-2.5 rounded-full transition-all border relative ${activeTab === 'notifications' ? 'bg-yellow-400 text-emerald-900 border-white' : 'bg-white/10 text-white/70 border-white/20'}`} title={unreadUpdatesCount > 0 ? `${unreadUpdatesCount} تحديثات جديدة` : 'الإشعارات وسجل التحديثات'}><Bell className="w-5 h-5" />{(hasNewNotifications || unreadUpdatesCount > 0) && (<span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-rose-500 rounded-full border border-white animate-pulse"></span>)}</button></div>
+              <div className="flex items-center gap-1 shrink-0"><PWAInstallButton variant="header" /><button onClick={() => setActiveTab('guide')} className={`p-2.5 rounded-full transition-all border ${activeTab === 'guide' ? 'bg-amber-400 text-emerald-900 border-white' : 'bg-white/10 text-white/70 border-white/20'}`}><Lightbulb className="w-5 h-5" /></button><button onClick={() => { setNotificationsInitialTab(sahabaUnread > 0 ? 'sahaba' : unreadUpdatesCount > 0 ? 'changelog' : 'reminders'); setActiveTab('notifications'); setHasNewNotifications(false); }} className={`p-2.5 rounded-full transition-all border relative ${activeTab === 'notifications' ? 'bg-yellow-400 text-emerald-900 border-white' : 'bg-white/10 text-white/70 border-white/20'}`} title={sahabaUnread > 0 ? `${sahabaUnread} تفاعل جديد في صحبة` : unreadUpdatesCount > 0 ? `${unreadUpdatesCount} تحديثات جديدة` : 'الإشعارات وسجل التحديثات'}><Bell className="w-5 h-5" />{(hasNewNotifications || unreadUpdatesCount > 0 || sahabaUnread > 0) && (<span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-rose-500 rounded-full border border-white animate-pulse"></span>)}</button></div>
             </div>
             <div className="flex flex-col items-center gap-1.5"><div className="flex items-center gap-1.5 text-[11px] font-black text-white bg-white/10 px-4 py-1.5 rounded-full border border-white/10 shadow-sm backdrop-blur-sm"><Calendar className="w-3.5 h-3.5 text-yellow-400" />{hijriDate}</div></div>
             <div className="mt-2 bg-white/10 backdrop-blur-xl rounded-3xl p-4 w-full flex items-center justify-between border border-white/20 shadow-2xl">
