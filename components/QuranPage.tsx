@@ -606,16 +606,34 @@ const QuranPage: React.FC<QuranPageProps> = ({ log, logs, plan, onUpdatePlan, on
     return 0;
   }, [quranData.todayPortion, hifzUnit, portionsList]);
 
+  // أول ربع في محفوظ النهاردة (مش آخره): الربط بيتحسب من اللي قبله، عشان الجديد ما يدخلش المراجعة
+  const portionStartIndex = useMemo(() => {
+    if (!quranData.todayPortion) return 0;
+    if (hifzUnit === 'page') {
+      const idx = QURAN_PAGES_LIST.indexOf(quranData.todayPortion);
+      return idx !== -1 ? idx + 1 : 0;
+    }
+    if (hifzUnit === 'rub') {
+      const idx = QURAN_PORTIONS_NAMES.indexOf(quranData.todayPortion);
+      return idx !== -1 ? idx + 1 : 0;
+    }
+    const match = quranData.todayPortion.match(/\((\d+)\s*-\s*(\d+)\)/);
+    if (match && match[1]) return parseInt(match[1], 10);
+    const idx = portionsList.indexOf(quranData.todayPortion);
+    return idx !== -1 ? idx + 1 : 0;
+  }, [quranData.todayPortion, hifzUnit, portionsList]);
+
   const rabtPortions = useMemo(() => {
-    if (currentIndex <= 1) return [];
+    const top = portionStartIndex - 1;
+    if (top < 1) return [];
     const portions = [];
     const list = hifzUnit === 'page' ? QURAN_PAGES_LIST : QURAN_PORTIONS_NAMES;
-    const limit = Math.max(1, currentIndex - 10);
-    for (let i = currentIndex - 1; i >= limit; i--) {
+    const limit = Math.max(1, top - 9);
+    for (let i = top; i >= limit; i--) {
       portions.push({ id: `rabt_${i}`, label: list[i - 1], index: i });
     }
     return portions;
-  }, [currentIndex, hifzUnit]);
+  }, [portionStartIndex, hifzUnit]);
 
   // منطق مراجعة المحفوظ القديم (تقسيم على 7 أيام تبدأ من الأحد)
   // اللي بيتطلب مراجعته بيفضل هو هو لحد ما يتعلّم «تم»، ومفيش ورد جديد قبل كده
