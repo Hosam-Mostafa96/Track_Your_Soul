@@ -521,6 +521,57 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    // -----------------------------------------------------------------------
+    // إشعارات التفاعل في صحبة: لايك/تعليق/ريبوست/اقتباس على بوستاتك.
+    // كل مستخدم عنده مجموعته الخاصة، وصاحب البوست بس هو اللي يقرأها.
+    // المتفاعل يحط تنبيه واحد لكل (نوع + بوست)، ويشيله لو لغى التفاعل.
+    // -----------------------------------------------------------------------
+    match /sahabaNotifications/{uid}/items/{itemId} {
+      function isNotificationPayload(recipientId) {
+        return incoming().keys().hasAll(['recipientId', 'actorId', 'actorName', 'type', 'postId', 'read', 'createdAt'])
+          && incoming().keys().hasOnly(['recipientId', 'actorId', 'actorName', 'type', 'postId', 'postExcerpt', 'commentText', 'read', 'createdAt'])
+          && incoming().recipientId == recipientId
+          && incoming().actorId == request.auth.uid
+          && incoming().actorId != recipientId
+          && incoming().actorName is string
+          && incoming().actorName.size() >= 1
+          && incoming().actorName.size() <= 40
+          && incoming().type is string
+          && incoming().type in ['like', 'comment', 'repost', 'quote']
+          && incoming().postId is string
+          && isValidId(incoming().postId)
+          && incoming().read == false
+          && incoming().createdAt == request.time
+          && (!incoming().keys().hasAny(['postExcerpt'])
+            || (incoming().postExcerpt is string && incoming().postExcerpt.size() <= 200))
+          && (!incoming().keys().hasAny(['commentText'])
+            || (incoming().commentText is string && incoming().commentText.size() <= 300));
+      }
+
+      allow get, list: if isSignedIn() && isValidId(uid) && uid == request.auth.uid;
+
+      allow create, update: if isSignedIn()
+        && isValidId(uid)
+        && isValidId(itemId)
+        && isNotificationPayload(uid)
+        && exists(/databases/$(database)/documents/sahabaPosts/$(incoming().postId))
+        && get(/databases/$(database)/documents/sahabaPosts/$(incoming().postId)).data.authorId == uid;
+
+      // صاحب البوست بيعلّم التنبيه مقروء، ومش بيغيّر أي حاجة تانية.
+      allow update: if isSignedIn()
+        && isValidId(uid)
+        && uid == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+        && incoming().read is bool;
+
+      allow delete: if isSignedIn()
+        && isValidId(uid)
+        && isValidId(itemId)
+        && (uid == request.auth.uid
+          || resource == null
+          || resource.data.actorId == request.auth.uid);
+    }
+
     match /sahabaReports/{reportId} {
       allow create: if isVerifiedSignedIn()
         && isValidId(reportId)
