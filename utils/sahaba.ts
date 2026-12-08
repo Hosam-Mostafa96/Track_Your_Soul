@@ -434,6 +434,7 @@ export async function createPost(input: CreatePostInput): Promise<string> {
           type: 'quote',
           actorId: uid,
           actorName: input.authorName,
+          quotePostId: created.id,
         })
       );
     } catch {
@@ -473,6 +474,8 @@ function notificationPayload(input: {
   actorId: string;
   actorName: string;
   commentText?: string;
+  commentId?: string;
+  quotePostId?: string;
 }): DocData {
   const payload: DocData = {
     recipientId: input.post.authorId,
@@ -485,7 +488,9 @@ function notificationPayload(input: {
     createdAt: serverTimestamp(),
   };
   const commentText = (input.commentText ?? '').trim();
-  if (commentText) payload.commentText = commentText.slice(0, 200);
+  if (commentText) payload.commentText = commentText.slice(0, MAX_COMMENT_LENGTH);
+  if (input.commentId) payload.commentId = input.commentId;
+  if (input.quotePostId) payload.quotePostId = input.quotePostId;
   return payload;
 }
 
@@ -495,22 +500,29 @@ export async function toggleLike(post: SahabaPost, liked: boolean, actorName: st
   const postRef = doc(db, POSTS, post.id);
   const likeRef = doc(db, POSTS, post.id, 'likes', uid);
   const batch = writeBatch(db);
+  if (liked) {
+    batch.delete(likeRef);
+    batch.update(postRef, { likeCount: increment(-1), updatedAt: serverTimestamp() });
+  } else {
+    batch.set(likeRef, { uid, createdAt: serverTimestamp() });
+    batch.update(postRef, { likeCount: increment(1), updatedAt: serverTimestamp() });
+  }
+  await batch.commit();
+  // التنبيه بيتكتب بره الدفعة: لو القواعد رفضته، اللايك نفسه يفضل محفوظ.
   const notifyRef =
     post.authorId && post.authorId !== uid
       ? notificationRef(post.authorId, notificationId('like', uid, post.id))
       : null;
-  if (liked) {
-    batch.delete(likeRef);
-    batch.update(postRef, { likeCount: increment(-1), updatedAt: serverTimestamp() });
-    if (notifyRef) batch.delete(notifyRef);
-  } else {
-    batch.set(likeRef, { uid, createdAt: serverTimestamp() });
-    batch.update(postRef, { likeCount: increment(1), updatedAt: serverTimestamp() });
-    if (notifyRef) {
-      batch.set(notifyRef, notificationPayload({ post, type: 'like', actorId: uid, actorName }));
+  if (!notifyRef) return;
+  try {
+    if (liked) {
+      await deleteDoc(notifyRef);
+    } else {
+      await setDoc(notifyRef, notificationPayload({ post, type: 'like', actorId: uid, actorName }));
     }
+  } catch {
+    /* اللايك اتحفظ خلاص؛ التنبيه لو فشل مش هنوقف المستخدم */
   }
-  await batch.commit();
 }
 
 /** ريبوست أو إلغاؤه، بنفس نمط الإعجاب. */
@@ -520,14 +532,9 @@ export async function toggleRepost(post: SahabaPost, reposted: boolean, actorNam
   const postRef = doc(db, POSTS, post.id);
   const repostRef = doc(db, REPOSTS, `${uid}_${post.id}`);
   const batch = writeBatch(db);
-  const notifyRef =
-    post.authorId && post.authorId !== uid
-      ? notificationRef(post.authorId, notificationId('repost', uid, post.id))
-      : null;
   if (reposted) {
     batch.delete(repostRef);
     batch.update(postRef, { repostCount: increment(-1), updatedAt: serverTimestamp() });
-    if (notifyRef) batch.delete(notifyRef);
   } else {
     batch.set(repostRef, {
       uid,
@@ -536,11 +543,23 @@ export async function toggleRepost(post: SahabaPost, reposted: boolean, actorNam
       createdAt: serverTimestamp(),
     });
     batch.update(postRef, { repostCount: increment(1), updatedAt: serverTimestamp() });
-    if (notifyRef) {
-      batch.set(notifyRef, notificationPayload({ post, type: 'repost', actorId: uid, actorName }));
-    }
   }
   await batch.commit();
+  // التنبيه بره الدفعة، بنفس سبب اللايك.
+  const notifyRef =
+    post.authorId && post.authorId !== uid
+      ? notificationRef(post.authorId, notificationId('repost', uid, post.id))
+      : null;
+  if (!notifyRef) return;
+  try {
+    if (reposted) {
+      await deleteDoc(notifyRef);
+    } else {
+      await setDoc(notifyRef, notificationPayload({ post, type: 'repost', actorId: uid, actorName }));
+    }
+  } catch {
+    /* الريبوست اتحفظ خلاص؛ التنبيه لو فشل مش هنوقف المستخدم */
+  }
 }
 
 export async function addComment(post: SahabaPost, authorName: string, body: string): Promise<void> {
@@ -549,7 +568,8 @@ export async function addComment(post: SahabaPost, authorName: string, body: str
   const text = body.trim();
   if (!text) throw new Error('التعليق فاضي');
   if (text.length > MAX_COMMENT_LENGTH) throw new Error('التعليق أطول من المسموح');
-  await addDoc(collection(db, POSTS, post.id, 'comments'), {
+  const commentRef = doc(collection(db, POSTS, post.id, 'comments'));
+  await setDoc(commentRef, {
     authorId: uid,
     authorName: displayNameFor(authorName),
     body: text,
@@ -560,7 +580,14 @@ export async function addComment(post: SahabaPost, authorName: string, body: str
     try {
       await setDoc(
         notificationRef(post.authorId, notificationId('comment', uid, post.id)),
-        notificationPayload({ post, type: 'comment', actorId: uid, actorName: authorName, commentText: text })
+        notificationPayload({
+          post,
+          type: 'comment',
+          actorId: uid,
+          actorName: authorName,
+          commentText: text,
+          commentId: commentRef.id,
+        })
       );
     } catch {
       /* التعليق اتنشر خلاص؛ التنبيه لو فشل مش هنوقف المستخدم */
