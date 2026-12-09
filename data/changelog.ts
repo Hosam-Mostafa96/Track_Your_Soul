@@ -36,7 +36,7 @@ export const LAST_SEEN_CHANGELOG_KEY = 'last_seen_notification_id';
  */
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
-    id: 39,
+    id: 40,
     version: 'v6.1',
     dateLabel: 'حديثاً',
     category: 'feature',
@@ -44,6 +44,16 @@ export const APP_CHANGELOG: AppChangelogEntry[] = [
     message:
       'كارت البوست في صحبة بقى يوريك عدد الإعجابات والتعليقات والريبوست على طول من غير ما تفتح البوست، وبقيت تقدر تعمل لايك على أي تعليق وترد على التعليقات، والرد بيظهر تحت التعليق نفسه وصاحبه بيوصله تنبيه.',
     icon: 'heart',
+  },
+  {
+    id: 39,
+    version: 'v6.1',
+    dateLabel: 'حديثاً',
+    category: 'update',
+    title: 'وسام «بشرى الرؤية» بقى مربوط بالفجر جماعة',
+    message:
+      'وسام «بشرى الرؤية» مش بيتفتح غير لما تسجّل صلاة الفجر جماعة (في المسجد أو في أي جماعة). الأيام اللي فاتت زي ما هي، والشرط بيسري من يوم ١٠ ديسمبر ٢٠٢٦.',
+    icon: 'trophy',
   },
   {
     id: 38,

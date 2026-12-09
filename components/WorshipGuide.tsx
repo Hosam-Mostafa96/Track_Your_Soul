@@ -550,7 +550,7 @@ const WorshipGuide: React.FC = () => {
             <div className="p-2 bg-white rounded-xl h-fit shadow-xs"><Sun className="w-5 h-5 text-amber-500" /></div>
             <div>
               <h4 className="text-xs font-black text-slate-800 mb-0.5">بشرى الرؤية</h4>
-              <p className="text-[10px] text-slate-500 font-bold leading-normal">يُستحق عند تسجيل أداء صلاة الفجر في وقتها.</p>
+              <p className="text-[10px] text-slate-500 font-bold leading-normal">يُستحق عند تسجيل صلاة الفجر جماعة (في المسجد أو في أي جماعة).</p>
             </div>
           </div>
 
