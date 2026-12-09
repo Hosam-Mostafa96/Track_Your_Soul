@@ -36,12 +36,19 @@ export const NOTIFICATIONS_PAGE_SIZE = 40;
 export const MAX_POST_LENGTH = 5000;
 export const MAX_COMMENT_LENGTH = 2000;
 export const MAX_NAME_LENGTH = 40;
+export const COMMENTS_PAGE_SIZE = 50;
 export const SAVED_POSTS_KEY = 'worship_sahaba_saved';
 
 export type SahabaKind = 'post' | 'tadabbur' | 'dhikr';
 export type SahabaStatus = 'active' | 'private' | 'hidden' | 'removed';
 export type SahabaReportReason = 'spam' | 'abuse' | 'harassment' | 'misinfo' | 'other';
-export type SahabaNotificationType = 'like' | 'comment' | 'repost' | 'quote';
+export type SahabaNotificationType =
+  | 'like'
+  | 'comment'
+  | 'repost'
+  | 'quote'
+  | 'comment_like'
+  | 'comment_reply';
 
 export interface SahabaSource {
   kind: 'ayah' | 'dhikr';
@@ -89,6 +96,20 @@ export interface SahabaComment {
   authorName: string;
   body: string;
   createdAt: Date | null;
+  likeCount: number;
+  /** أنا عامل لايك على الكومنت ده ولا لأ. */
+  liked: boolean;
+  /** كومنت أصلي بيرد عليه الرد ده. الردود مستوى واحد بس. */
+  parentId?: string;
+  /** اسم اللي بيتقال عليه «ردًا على…». */
+  replyToName?: string;
+}
+
+/** الرد بيتربط بكومنت أصلي، وبنتذكر صاحبه عشان التنبيه يوصله. */
+export interface SahabaReplyTarget {
+  parentId: string;
+  parentAuthorId: string;
+  parentAuthorName: string;
 }
 
 export interface SahabaNotification {
@@ -109,12 +130,16 @@ export const NOTIFICATION_LABEL: Record<SahabaNotificationType, string> = {
   comment: 'علّق على بوستك',
   repost: 'أعاد نشر بوستك',
   quote: 'اقتبس بوستك',
+  comment_like: 'عمل لايك على تعليقك',
+  comment_reply: 'رد على تعليقك',
 };
 
 export interface SahabaFeedItem {
   post: SahabaPost;
   liked: boolean;
   reposted: boolean;
+  /** عدد التعليقات والردود النشطة — بيتحسب من السيرفر، مش عدّاد بنكتبه بإيدينا. */
+  commentCount: number;
   /** الاسم اللي أعاد النشر، لو البوست ظاهر بسبب ريبوست في تاب «أتابعهم». */
   repostedBy?: string;
 }
@@ -248,12 +273,34 @@ async function myStateFor(posts: SahabaPost[], uid: string) {
 }
 
 async function withMyState(posts: SahabaPost[], uid: string): Promise<SahabaFeedItem[]> {
-  const state = await myStateFor(posts, uid);
+  const [state, counts] = await Promise.all([myStateFor(posts, uid), commentCountsFor(posts)]);
   return posts.map((post) => ({
     post,
     liked: state.get(post.id)?.liked ?? false,
     reposted: state.get(post.id)?.reposted ?? false,
+    commentCount: counts.get(post.id) ?? 0,
   }));
+}
+
+/**
+ * عدد التعليقات النشطة لكل بوست.
+ * بنحسبه من السيرفر (count aggregation) بدل ما نخزّن عدّاد في مستند البوست،
+ * عشان محدش يقدر يزوّده بنفسه ولا يبقى فيه عدّاد بيضيع لما تعليق يتمسح.
+ */
+async function commentCountsFor(posts: SahabaPost[]): Promise<Map<string, number>> {
+  const entries = await Promise.all(
+    posts.map(async (post) => {
+      try {
+        const snap = await getCountFromServer(
+          query(collection(db, POSTS, post.id, 'comments'), where('status', '==', 'active'))
+        );
+        return [post.id, snap.data().count] as const;
+      } catch {
+        return [post.id, 0] as const;
+      }
+    })
+  );
+  return new Map(entries);
 }
 
 async function fetchPosts(constraints: Parameters<typeof query>[1][]): Promise<SahabaPost[]> {
@@ -430,7 +477,9 @@ export async function createPost(input: CreatePostInput): Promise<string> {
           notificationId('quote', uid, input.originalPostId)
         ),
         notificationPayload({
-          post: { id: input.originalPostId, authorId: input.originalAuthorId, body: input.quote.body },
+          recipientId: input.originalAuthorId,
+          postId: input.originalPostId,
+          postExcerpt: input.quote.body,
           type: 'quote',
           actorId: uid,
           actorName: input.authorName,
@@ -459,37 +508,41 @@ export async function editPost(post: SahabaPost, body: string): Promise<void> {
   });
 }
 
-function notificationId(type: SahabaNotificationType, actorId: string, postId: string): string {
-  return `${type}_${actorId}_${postId}`;
+function notificationId(type: SahabaNotificationType, actorId: string, targetId: string): string {
+  return `${type}_${actorId}_${targetId}`;
 }
 
 function notificationRef(recipientId: string, id: string) {
   return doc(db, NOTIFICATIONS, recipientId, 'items', id);
 }
 
-/** تنبيه واحد لكل (نوع + متفاعل + بوست)، فإعادة اللايك بتحدّث نفس التنبيه بدل ما تكرره. */
+/** تنبيه واحد لكل (نوع + متفاعل + الهدف)، فإعادة اللايك بتحدّث نفس التنبيه بدل ما تكرره. */
 function notificationPayload(input: {
-  post: { id: string; authorId: string; body: string };
+  recipientId: string;
+  postId: string;
+  postExcerpt: string;
   type: SahabaNotificationType;
   actorId: string;
   actorName: string;
   commentText?: string;
   commentId?: string;
+  replyCommentId?: string;
   quotePostId?: string;
 }): DocData {
   const payload: DocData = {
-    recipientId: input.post.authorId,
+    recipientId: input.recipientId,
     actorId: input.actorId,
     actorName: displayNameFor(input.actorName),
     type: input.type,
-    postId: input.post.id,
-    postExcerpt: input.post.body.trim().slice(0, 120),
+    postId: input.postId,
+    postExcerpt: input.postExcerpt.trim().slice(0, 120),
     read: false,
     createdAt: serverTimestamp(),
   };
   const commentText = (input.commentText ?? '').trim();
   if (commentText) payload.commentText = commentText.slice(0, MAX_COMMENT_LENGTH);
   if (input.commentId) payload.commentId = input.commentId;
+  if (input.replyCommentId) payload.replyCommentId = input.replyCommentId;
   if (input.quotePostId) payload.quotePostId = input.quotePostId;
   return payload;
 }
@@ -518,7 +571,17 @@ export async function toggleLike(post: SahabaPost, liked: boolean, actorName: st
     if (liked) {
       await deleteDoc(notifyRef);
     } else {
-      await setDoc(notifyRef, notificationPayload({ post, type: 'like', actorId: uid, actorName }));
+      await setDoc(
+        notifyRef,
+        notificationPayload({
+          recipientId: post.authorId,
+          postId: post.id,
+          postExcerpt: post.body,
+          type: 'like',
+          actorId: uid,
+          actorName,
+        })
+      );
     }
   } catch {
     /* اللايك اتحفظ خلاص؛ التنبيه لو فشل مش هنوقف المستخدم */
@@ -555,51 +618,134 @@ export async function toggleRepost(post: SahabaPost, reposted: boolean, actorNam
     if (reposted) {
       await deleteDoc(notifyRef);
     } else {
-      await setDoc(notifyRef, notificationPayload({ post, type: 'repost', actorId: uid, actorName }));
+      await setDoc(
+        notifyRef,
+        notificationPayload({
+          recipientId: post.authorId,
+          postId: post.id,
+          postExcerpt: post.body,
+          type: 'repost',
+          actorId: uid,
+          actorName,
+        })
+      );
     }
   } catch {
     /* الريبوست اتحفظ خلاص؛ التنبيه لو فشل مش هنوقف المستخدم */
   }
 }
 
-export async function addComment(post: SahabaPost, authorName: string, body: string): Promise<void> {
+export async function addComment(
+  post: SahabaPost,
+  authorName: string,
+  body: string,
+  replyTo?: SahabaReplyTarget | null
+): Promise<void> {
   const uid = currentUid();
   if (!uid) throw new Error('لازم تسجل دخول الأول');
   const text = body.trim();
   if (!text) throw new Error('التعليق فاضي');
   if (text.length > MAX_COMMENT_LENGTH) throw new Error('التعليق أطول من المسموح');
   const commentRef = doc(collection(db, POSTS, post.id, 'comments'));
-  await setDoc(commentRef, {
+  const payload: DocData = {
     authorId: uid,
     authorName: displayNameFor(authorName),
     body: text,
     status: 'active',
+    likeCount: 0,
     createdAt: serverTimestamp(),
-  });
-  if (post.authorId && post.authorId !== uid) {
-    try {
+  };
+  // الردود مستوى واحد: الرد بيتربط بالكومنت الأصلي، ومابيتعملش رد على رد.
+  if (replyTo) {
+    payload.parentId = replyTo.parentId;
+    payload.replyToName = displayNameFor(replyTo.parentAuthorName);
+  }
+  await setDoc(commentRef, payload);
+
+  // الرد بيروح لصاحب الكومنت اللي اترد عليه، والتعليق الجديد بيروح لصاحب البوست.
+  const recipientId = replyTo ? replyTo.parentAuthorId : post.authorId;
+  if (!recipientId || recipientId === uid) return;
+  const type: SahabaNotificationType = replyTo ? 'comment_reply' : 'comment';
+  const targetId = replyTo ? commentRef.id : post.id;
+  try {
+    await setDoc(
+      notificationRef(recipientId, notificationId(type, uid, targetId)),
+      notificationPayload({
+        recipientId,
+        postId: post.id,
+        postExcerpt: post.body,
+        type,
+        actorId: uid,
+        actorName: authorName,
+        commentText: text,
+        commentId: replyTo ? replyTo.parentId : commentRef.id,
+        replyCommentId: replyTo ? commentRef.id : undefined,
+      })
+    );
+  } catch {
+    /* التعليق اتنشر خلاص؛ التنبيه لو فشل مش هنوقف المستخدم */
+  }
+}
+
+/** لايك على كومنت: مستند الإعجاب وعدّاد الكومنت في نفس الدفعة، والتنبيه لصاحب الكومنت. */
+export async function toggleCommentLike(
+  post: SahabaPost,
+  comment: SahabaComment,
+  actorName: string
+): Promise<void> {
+  const uid = currentUid();
+  if (!uid) throw new Error('لازم تسجل دخول الأول');
+  const commentRef = doc(db, POSTS, post.id, 'comments', comment.id);
+  const likeRef = doc(db, POSTS, post.id, 'comments', comment.id, 'likes', uid);
+  const batch = writeBatch(db);
+  if (comment.liked) {
+    batch.delete(likeRef);
+    batch.update(commentRef, { likeCount: increment(-1) });
+  } else {
+    batch.set(likeRef, { uid, createdAt: serverTimestamp() });
+    batch.update(commentRef, { likeCount: increment(1) });
+  }
+  await batch.commit();
+
+  // التنبيه بره الدفعة: لو القواعد رفضته، اللايك نفسه يفضل محفوظ.
+  const recipientId = comment.authorId;
+  const notifyRef =
+    recipientId && recipientId !== uid
+      ? notificationRef(recipientId, notificationId('comment_like', uid, comment.id))
+      : null;
+  if (!notifyRef) return;
+  try {
+    if (comment.liked) {
+      await deleteDoc(notifyRef);
+    } else {
       await setDoc(
-        notificationRef(post.authorId, notificationId('comment', uid, post.id)),
+        notifyRef,
         notificationPayload({
-          post,
-          type: 'comment',
+          recipientId,
+          postId: post.id,
+          postExcerpt: comment.body,
+          type: 'comment_like',
           actorId: uid,
-          actorName: authorName,
-          commentText: text,
-          commentId: commentRef.id,
+          actorName,
+          commentId: comment.id,
         })
       );
-    } catch {
-      /* التعليق اتنشر خلاص؛ التنبيه لو فشل مش هنوقف المستخدم */
     }
+  } catch {
+    /* اللايك اتحفظ خلاص؛ التنبيه لو فشل مش هنوقف المستخدم */
   }
 }
 
 export async function loadComments(postId: string): Promise<SahabaComment[]> {
+  const uid = currentUid();
   const snap = await getDocs(
-    query(collection(db, POSTS, postId, 'comments'), orderBy('createdAt', 'asc'), limitTo(50))
+    query(
+      collection(db, POSTS, postId, 'comments'),
+      orderBy('createdAt', 'asc'),
+      limitTo(COMMENTS_PAGE_SIZE)
+    )
   );
-  return snap.docs
+  const rows = snap.docs
     .map((entry) => {
       const data = entry.data() as DocData;
       return {
@@ -608,11 +754,38 @@ export async function loadComments(postId: string): Promise<SahabaComment[]> {
         authorName: String(data.authorName ?? 'عضو في أوراد'),
         body: String(data.body ?? ''),
         createdAt: toDate(data.createdAt),
+        likeCount: Number(data.likeCount ?? 0),
+        parentId: typeof data.parentId === 'string' ? data.parentId : undefined,
+        replyToName: typeof data.replyToName === 'string' ? data.replyToName : undefined,
         status: String(data.status ?? 'active'),
       };
     })
-    .filter((comment) => comment.status === 'active')
-    .map(({ id, authorId, authorName, body, createdAt }) => ({ id, authorId, authorName, body, createdAt }));
+    .filter((comment) => comment.status === 'active');
+
+  // حالة اللايك بتاعت الكومنتات بتتحمّل معاها، عشان القلب يبان ملوّن من الأول.
+  return Promise.all(
+    rows.map(async (comment) => {
+      let liked = false;
+      if (uid) {
+        try {
+          liked = (await getDoc(doc(db, POSTS, postId, 'comments', comment.id, 'likes', uid))).exists();
+        } catch {
+          liked = false;
+        }
+      }
+      return {
+        id: comment.id,
+        authorId: comment.authorId,
+        authorName: comment.authorName,
+        body: comment.body,
+        createdAt: comment.createdAt,
+        likeCount: comment.likeCount,
+        parentId: comment.parentId,
+        replyToName: comment.replyToName,
+        liked,
+      };
+    })
+  );
 }
 
 export async function deletePost(postId: string): Promise<void> {
