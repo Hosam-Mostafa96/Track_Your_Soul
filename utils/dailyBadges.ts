@@ -19,6 +19,22 @@ export const DAILY_BADGES: DailyBadgeInfo[] = [
 
 const RAWATIB_IDS = ['fajr_pre', 'dhuhr_pre', 'dhuhr_post', 'maghrib_post', 'isha_post'];
 
+/**
+ * أول يوم (بتقويم التطبيق، اللي بيبدأ مع المغرب) يُشترط فيه لوسام «بشرى الرؤية» أن يكون
+ * الفجر مسجلًا جماعة. الأيام اللي قبله بتفضل على الشرط القديم (أداء الفجر فقط) فمفيش
+ * يوم قديم بيتغير بأثر رجعي.
+ */
+export const FAJR_BADGE_CONGREGATION_FROM = '2026-12-10';
+
+/** هل يستحق وسام «بشرى الرؤية» في هذا اليوم؟ (فجر جماعة من تاريخ السريان، وفجر فقط قبله) */
+export const isFajrBadgeUnlocked = (log: DailyLog | undefined): boolean => {
+  const fajr = log?.prayers?.[PrayerName.FAJR];
+  if (!fajr?.performed) return false;
+  const date = log?.date || '';
+  if (date < FAJR_BADGE_CONGREGATION_FROM) return true;
+  return !!fajr.inCongregation;
+};
+
 // نفس شروط التفعيل المستخدمة في لوحة المتابعة
 export const getDailyBadgeStates = (log: DailyLog | undefined): Record<string, boolean> => {
   if (!log) return {};
@@ -26,7 +42,7 @@ export const getDailyBadgeStates = (log: DailyLog | undefined): Record<string, b
   const counters = log.athkar?.counters || {};
   return {
     rawatib: RAWATIB_IDS.every(id => allUserSunnahs.includes(id)),
-    fajr: !!log.prayers?.[PrayerName.FAJR]?.performed,
+    fajr: isFajrBadgeUnlocked(log),
     istighfar: (counters.istighfar || 0) >= 500,
     fasting: !!log.nawafil?.fasting,
     hawqalah: (counters.hawqalah || 0) >= 500,
