@@ -375,6 +375,34 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
     }
 
+    // عدّاد لايكات الكومنت: الكومنتات القديمة اتكتبت قبل ما العدّاد يبقى موجود.
+    function commentLikeCount(data) {
+      return data.keys().hasAny(['likeCount']) ? data.likeCount : 0;
+    }
+
+    // الرد بيتربط بكومنت أصلي على نفس البوست (مستوى واحد بس)، ومينفعش رد على رد.
+    function isCommentParentValid(postId) {
+      return !incoming().keys().hasAny(['parentId'])
+        || (incoming().parentId is string
+          && isValidId(incoming().parentId)
+          && exists(/databases/$(database)/documents/sahabaPosts/$(postId)/comments/$(incoming().parentId))
+          && !get(/databases/$(database)/documents/sahabaPosts/$(postId)/comments/$(incoming().parentId)).data.keys().hasAny(['parentId'])
+          && get(/databases/$(database)/documents/sahabaPosts/$(postId)/comments/$(incoming().parentId)).data.status == 'active');
+    }
+
+    // لايك على كومنت: العدّاد بيتحرك درجة واحدة، ومستند الإعجاب بيتكتب/بيتمسح في نفس الدفعة.
+    function isCommentLikeAction(postId, commentId) {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['likeCount'])
+        && incoming().likeCount is int
+        && incoming().likeCount >= 0
+        && (
+          (incoming().likeCount == commentLikeCount(existing()) + 1
+            && existsAfter(/databases/$(database)/documents/sahabaPosts/$(postId)/comments/$(commentId)/likes/$(request.auth.uid)))
+          || (incoming().likeCount == commentLikeCount(existing()) - 1
+            && !existsAfter(/databases/$(database)/documents/sahabaPosts/$(postId)/comments/$(commentId)/likes/$(request.auth.uid)))
+        );
+    }
+
     match /sahabaPosts/{postId} {
       // قراءة بوست واحد أو قائمة: النشط للكل، والخاص لصاحبه، والمخفي للمشرف.
       // البوست المتمسوح لازم يرجّع «مش موجود» بدل permission-denied.
@@ -433,19 +461,37 @@ service cloud.firestore {
         allow create: if isSignedIn()
           && isValidId(postId)
           && isValidId(commentId)
-          && incoming().keys().hasOnly(['authorId', 'authorName', 'body', 'status', 'createdAt'])
+          && incoming().keys().hasOnly([
+            'authorId',
+            'authorName',
+            'body',
+            'status',
+            'createdAt',
+            'likeCount',
+            'parentId',
+            'replyToName'
+          ])
           && incoming().authorId == request.auth.uid
           && isValidDisplayName(incoming().authorName)
           && isValidBody(incoming().body, 2000)
           && incoming().status == 'active'
           && incoming().createdAt == request.time
+          && (!incoming().keys().hasAny(['likeCount'])
+            || (incoming().likeCount is int && incoming().likeCount == 0))
+          && (!incoming().keys().hasAny(['replyToName'])
+            || isValidDisplayName(incoming().replyToName))
+          && isCommentParentValid(postId)
           && exists(/databases/$(database)/documents/sahabaPosts/$(postId));
 
-        allow update: if isAdmin()
-          && isValidId(postId)
+        // المشرف يخفي، وصاحب التفاعل بيسجّل لايكه (بالعدّاد المطابق).
+        allow update: if isValidId(postId)
           && isValidId(commentId)
-          && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
-          && incoming().status in ['active', 'hidden', 'removed'];
+          && (
+            (isAdmin()
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+              && incoming().status in ['active', 'hidden', 'removed'])
+            || (isSignedIn() && isCommentLikeAction(postId, commentId))
+          );
 
         // صاحب التعليق أو صاحب البوست أو المشرف.
         allow delete: if isSignedIn()
@@ -456,6 +502,24 @@ service cloud.firestore {
             || get(/databases/$(database)/documents/sahabaPosts/$(postId)).data.authorId == request.auth.uid
             || isAdmin()
           );
+
+        // لايكات الكومنت: مستند لكل مستخدم، ومحدش يكتب باسم حد تاني.
+        match /likes/{likeUid} {
+          allow get: if isSignedIn() && isValidId(postId) && isValidId(commentId);
+          allow list: if isSignedIn() && isValidId(postId) && isValidId(commentId);
+          allow create: if isSignedIn()
+            && isValidId(postId)
+            && isValidId(commentId)
+            && likeUid == request.auth.uid
+            && incoming().keys().hasOnly(['uid', 'createdAt'])
+            && incoming().uid == request.auth.uid
+            && incoming().createdAt == request.time;
+          allow delete: if isSignedIn()
+            && isValidId(postId)
+            && isValidId(commentId)
+            && likeUid == request.auth.uid;
+          allow update: if false;
+        }
       }
     }
 
@@ -526,10 +590,18 @@ service cloud.firestore {
     // كل مستخدم عنده مجموعته الخاصة، وصاحب البوست بس هو اللي يقرأها.
     // المتفاعل يحط تنبيه واحد لكل (نوع + بوست)، ويشيله لو لغى التفاعل.
     // -----------------------------------------------------------------------
+    function isPostNotificationType(type) {
+      return type in ['like', 'comment', 'repost', 'quote'];
+    }
+
+    function isCommentNotificationType(type) {
+      return type in ['comment_like', 'comment_reply'];
+    }
+
     match /sahabaNotifications/{uid}/items/{itemId} {
       function isNotificationPayload(recipientId) {
         return incoming().keys().hasAll(['recipientId', 'actorId', 'actorName', 'type', 'postId', 'read', 'createdAt'])
-          && incoming().keys().hasOnly(['recipientId', 'actorId', 'actorName', 'type', 'postId', 'postExcerpt', 'commentText', 'commentId', 'quotePostId', 'read', 'createdAt'])
+          && incoming().keys().hasOnly(['recipientId', 'actorId', 'actorName', 'type', 'postId', 'postExcerpt', 'commentText', 'commentId', 'replyCommentId', 'quotePostId', 'read', 'createdAt'])
           && incoming().recipientId == recipientId
           && incoming().actorId == request.auth.uid
           && incoming().actorId != recipientId
@@ -537,7 +609,7 @@ service cloud.firestore {
           && incoming().actorName.size() >= 1
           && incoming().actorName.size() <= 40
           && incoming().type is string
-          && incoming().type in ['like', 'comment', 'repost', 'quote']
+          && (isPostNotificationType(incoming().type) || isCommentNotificationType(incoming().type))
           && incoming().postId is string
           && isValidId(incoming().postId)
           && incoming().read == false
@@ -548,11 +620,13 @@ service cloud.firestore {
             || (incoming().commentText is string && incoming().commentText.size() <= 2000))
           && (!incoming().keys().hasAny(['commentId'])
             || (incoming().commentId is string && isValidId(incoming().commentId)))
+          && (!incoming().keys().hasAny(['replyCommentId'])
+            || (incoming().replyCommentId is string && isValidId(incoming().replyCommentId)))
           && (!incoming().keys().hasAny(['quotePostId'])
             || (incoming().quotePostId is string && isValidId(incoming().quotePostId)));
       }
 
-      // التنبيه لازم يكون مبني على تفاعل حقيقي من نفس المتفاعل على نفس البوست.
+      // التنبيه لازم يكون مبني على تفاعل حقيقي من نفس المتفاعل على نفس المحتوى.
       function hasRealInteraction() {
         return (incoming().type != 'like'
             || existsAfter(/databases/$(database)/documents/sahabaPosts/$(incoming().postId)/likes/$(request.auth.uid)))
@@ -568,7 +642,36 @@ service cloud.firestore {
             || (incoming().keys().hasAny(['quotePostId'])
               && exists(/databases/$(database)/documents/sahabaPosts/$(incoming().quotePostId))
               && get(/databases/$(database)/documents/sahabaPosts/$(incoming().quotePostId)).data.authorId == request.auth.uid
-              && get(/databases/$(database)/documents/sahabaPosts/$(incoming().quotePostId)).data.originalPostId == incoming().postId));
+              && get(/databases/$(database)/documents/sahabaPosts/$(incoming().quotePostId)).data.originalPostId == incoming().postId))
+          && (incoming().type != 'comment_like'
+            || (incoming().keys().hasAny(['commentId'])
+              && existsAfter(/databases/$(database)/documents/sahabaPosts/$(incoming().postId)/comments/$(incoming().commentId)/likes/$(request.auth.uid))))
+          && (incoming().type != 'comment_reply'
+            || (incoming().keys().hasAny(['commentId', 'replyCommentId', 'commentText'])
+              && exists(/databases/$(database)/documents/sahabaPosts/$(incoming().postId)/comments/$(incoming().replyCommentId))
+              && get(/databases/$(database)/documents/sahabaPosts/$(incoming().postId)/comments/$(incoming().replyCommentId)).data.authorId == request.auth.uid
+              && get(/databases/$(database)/documents/sahabaPosts/$(incoming().postId)/comments/$(incoming().replyCommentId)).data.parentId == incoming().commentId
+              && get(/databases/$(database)/documents/sahabaPosts/$(incoming().postId)/comments/$(incoming().replyCommentId)).data.body == incoming().commentText));
+      }
+
+      // المستلم: صاحب البوست للتفاعلات على البوست، وصاحب الكومنت للتفاعلات على الكومنت.
+      function recipientOwnsTarget() {
+        return (isPostNotificationType(incoming().type)
+            && get(/databases/$(database)/documents/sahabaPosts/$(incoming().postId)).data.authorId == uid)
+          || (incoming().type == 'comment_like'
+            && get(/databases/$(database)/documents/sahabaPosts/$(incoming().postId)/comments/$(incoming().commentId)).data.authorId == uid)
+          || (incoming().type == 'comment_reply'
+            && get(/databases/$(database)/documents/sahabaPosts/$(incoming().postId)/comments/$(incoming().commentId)).data.authorId == uid);
+      }
+
+      // اسم المستند مشتق من النوع والمتفاعل والهدف، فمحدش يكتب تنبيهين لنفس الحاجة.
+      function idMatchesType() {
+        return (isPostNotificationType(incoming().type)
+            && itemId == incoming().type + '_' + request.auth.uid + '_' + incoming().postId)
+          || (incoming().type == 'comment_like'
+            && itemId == 'comment_like_' + request.auth.uid + '_' + incoming().commentId)
+          || (incoming().type == 'comment_reply'
+            && itemId == 'comment_reply_' + request.auth.uid + '_' + incoming().replyCommentId);
       }
 
       // الاسم المعروض لازم يطابق بروفايل المتفاعل لو البروفايل موجود.
@@ -582,12 +685,12 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && isValidId(uid)
         && isValidId(itemId)
-        && itemId == incoming().type + '_' + request.auth.uid + '_' + incoming().postId
+        && idMatchesType()
         && isNotificationPayload(uid)
         && hasRealInteraction()
         && actorNameIsFromProfile()
-        && exists(/databases/$(database)/documents/sahabaPosts/$(incoming().postId))
-        && get(/databases/$(database)/documents/sahabaPosts/$(incoming().postId)).data.authorId == uid;
+        && recipientOwnsTarget()
+        && exists(/databases/$(database)/documents/sahabaPosts/$(incoming().postId));
 
       // المستلم بس بيعلّم التنبيه مقروء؛ المتفاعل ميقدرش يعدّل تنبيه بعد ما كتبه.
       allow update: if isSignedIn()
