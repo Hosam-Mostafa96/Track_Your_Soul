@@ -36,6 +36,16 @@ export const LAST_SEEN_CHANGELOG_KEY = 'last_seen_notification_id';
  */
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    id: 39,
+    version: 'v6.1',
+    dateLabel: 'حديثاً',
+    category: 'update',
+    title: 'وسام «بشرى الرؤية» بقى مربوط بالفجر جماعة',
+    message:
+      'وسام «بشرى الرؤية» مش بيتفتح غير لما تسجّل صلاة الفجر جماعة (في المسجد أو في أي جماعة). الأيام اللي فاتت زي ما هي، والشرط بيسري من يوم ١٠ ديسمبر ٢٠٢٦.',
+    icon: 'trophy',
+  },
+  {
     id: 38,
     version: 'v6.0',
     dateLabel: 'حديثاً',

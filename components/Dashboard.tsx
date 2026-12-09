@@ -53,6 +53,7 @@ import { TodayRemainingGoalsChecklist } from './TodayRemainingGoalsChecklist';
 import { WeeklyGoalsSettingsModal } from './WeeklyGoalsSettingsModal';
 import { SeasonalModeWidget } from './SeasonalModeWidget';
 import { getIslamicDateString } from '../utils/prayerTimes';
+import { isFajrBadgeUnlocked } from '../utils/dailyBadges';
 import { loadWeeklyGoalsConfig, calculateWeeklyGoalsProgress } from '../utils/weeklyGoals';
 import { WeeklyGoalsConfig } from '../types';
 import ShortfallReasons from './ShortfallReasons';
@@ -249,10 +250,15 @@ const Dashboard: React.FC<DashboardProps> = ({
       const istighfarCount = log.athkar.counters.istighfar || 0;
       const hawqalahCount = log.athkar.counters.hawqalah || 0;
       const salawatCount = log.athkar.counters.salawat || 0;
+      const fajrBadgeActive = isFajrBadgeUnlocked(log);
+      const fajrPerformed = !!log.prayers[PrayerName.FAJR]?.performed;
+      const fajrBadgeDesc = fajrBadgeActive
+        ? 'تستحق رؤية الله في الآخرة'
+        : (fajrPerformed ? 'مسجّل فرادى — يتفتح لما تسجّل الفجر جماعة' : 'يتفتح عند تسجيل صلاة الفجر جماعة');
 
       return [
         { id: 'rawatib', title: 'بيت في الجنة', desc: 'من صلى ثنتي عشرة ركعة..', icon: <Home className="w-6 h-6" />, active: fullRawatibDone, color: 'from-emerald-400 to-emerald-600' },
-        { id: 'fajr', title: 'بشرى الرؤية', desc: 'تستحق رؤية الله في الآخرة', icon: <Sun className="w-6 h-6" />, active: log.prayers[PrayerName.FAJR]?.performed, color: 'from-orange-400 to-orange-500' },
+        { id: 'fajr', title: 'بشرى الرؤية', desc: fajrBadgeDesc, icon: <Sun className="w-6 h-6" />, active: fajrBadgeActive, color: 'from-orange-400 to-orange-500' },
         { 
           id: 'istighfar', 
           title: 'مفتاح الرزق', 
