@@ -5,6 +5,7 @@ import { auth, ensureAnonymousAuth } from '../firebase';
 import {
   Bookmark,
   BookOpen,
+  CornerUpLeft,
   Flag,
   Heart,
   Loader2,
@@ -35,6 +36,7 @@ import {
   SahabaLinkPreview,
   SahabaPost,
   SahabaProfile,
+  SahabaReplyTarget,
   SahabaReportReason,
   addComment,
   createPost,
@@ -57,6 +59,7 @@ import {
   loadTadabburFeed,
   reportContent,
   toggleFollow,
+  toggleCommentLike,
   toggleLike,
   toggleRepost,
   toggleSaved,
@@ -190,7 +193,11 @@ const SahabaPage: React.FC<SahabaPageProps> = ({ user }) => {
     void load(tab);
   }, [load, tab]);
 
-  const patchItem = (postId: string, patch: Partial<SahabaFeedItem['post']> & Partial<Pick<SahabaFeedItem, 'liked' | 'reposted'>>) => {
+  const patchItem = (
+    postId: string,
+    patch: Partial<SahabaFeedItem['post']> &
+      Partial<Pick<SahabaFeedItem, 'liked' | 'reposted' | 'commentCount'>>
+  ) => {
     setItems((prev) =>
       prev.map((item) =>
         item.post.id === postId
@@ -198,6 +205,7 @@ const SahabaPage: React.FC<SahabaPageProps> = ({ user }) => {
               ...item,
               liked: patch.liked ?? item.liked,
               reposted: patch.reposted ?? item.reposted,
+              commentCount: patch.commentCount ?? item.commentCount,
               post: {
                 ...item.post,
                 likeCount: patch.likeCount ?? item.post.likeCount,
@@ -440,6 +448,7 @@ const SahabaPage: React.FC<SahabaPageProps> = ({ user }) => {
           onClose={() => setDetailPost(null)}
           onDelete={() => void handleDelete(detailPost)}
           onEdit={(body) => handleEdit(detailPost, body)}
+          onCommentCountChange={(count) => patchItem(detailPost.id, { commentCount: count })}
           onOpenProfile={() =>
             setProfileTarget({ uid: detailPost.authorId, name: detailPost.authorName })
           }
@@ -843,19 +852,19 @@ const PostCard: React.FC<{
           <ActionButton
             active={item.liked}
             activeClass="text-rose-600"
-            label={post.likeCount > 0 ? String(post.likeCount) : ''}
+            label={String(post.likeCount)}
             aria-label="إعجاب"
             onClick={onLike}
           >
             <Heart className={`w-4 h-4 ${item.liked ? 'fill-current' : ''}`} />
           </ActionButton>
-          <ActionButton label="" aria-label="التعليقات" onClick={onOpen}>
+          <ActionButton label={String(item.commentCount)} aria-label="التعليقات" onClick={onOpen}>
             <MessageCircle className="w-4 h-4" />
           </ActionButton>
           <ActionButton
             active={item.reposted}
             activeClass="text-emerald-700"
-            label={post.repostCount > 0 ? String(post.repostCount) : ''}
+            label={String(post.repostCount)}
             aria-label="ريبوست"
             onClick={onRepost}
           >
@@ -911,6 +920,48 @@ const ActionButton: React.FC<{
 );
 
 /* ------------------------------------------------------------------ */
+/* صف الكومنت                                                        */
+/* ------------------------------------------------------------------ */
+
+const CommentRow: React.FC<{
+  comment: SahabaComment;
+  isReply?: boolean;
+  onLike: () => void;
+  onReply: () => void;
+}> = ({ comment, isReply, onLike, onReply }) => (
+  <div className={`rounded-xl bg-slate-50 border border-slate-100 p-2.5 ${isReply ? 'mr-5 bg-white' : ''}`}>
+    <p className="text-[10px] font-black text-slate-700">
+      {comment.authorName}
+      {comment.replyToName ? (
+        <span className="font-bold text-emerald-700"> · ردًا على {comment.replyToName}</span>
+      ) : null}
+      <span className="font-normal text-slate-400"> · {timeAgo(comment.createdAt)}</span>
+    </p>
+    <p className="text-[11px] text-slate-700 leading-relaxed whitespace-pre-wrap mt-0.5">{comment.body}</p>
+    <div className="mt-1 flex items-center gap-1">
+      <button
+        type="button"
+        onClick={onLike}
+        aria-label="إعجاب بالتعليق"
+        className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-black transition-colors hover:bg-slate-200/60 ${
+          comment.liked ? 'text-rose-600' : 'text-slate-400'
+        }`}
+      >
+        <Heart className={`w-3.5 h-3.5 ${comment.liked ? 'fill-current' : ''}`} />
+        <span>{comment.likeCount > 0 ? String(comment.likeCount) : 'لايك'}</span>
+      </button>
+      <button
+        type="button"
+        onClick={onReply}
+        className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-black text-slate-400 transition-colors hover:bg-slate-200/60"
+      >
+        <CornerUpLeft className="w-3.5 h-3.5" /> رد
+      </button>
+    </div>
+  </div>
+);
+
+/* ------------------------------------------------------------------ */
 /* تفاصيل البوست والتعليقات                                            */
 /* ------------------------------------------------------------------ */
 
@@ -922,7 +973,8 @@ const PostDetail: React.FC<{
   onDelete: () => void;
   onEdit: (body: string) => Promise<void>;
   onOpenProfile: () => void;
-}> = ({ post, myName, isMine, onClose, onDelete, onEdit, onOpenProfile }) => {
+  onCommentCountChange: (count: number) => void;
+}> = ({ post, myName, isMine, onClose, onDelete, onEdit, onOpenProfile, onCommentCountChange }) => {
   const [comments, setComments] = useState<SahabaComment[]>([]);
   const [loading, setLoading] = useState(true);
   const [body, setBody] = useState('');
@@ -932,7 +984,11 @@ const PostDetail: React.FC<{
   const [draft, setDraft] = useState(post.body);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [replyTo, setReplyTo] = useState<SahabaReplyTarget | null>(null);
+  const [likeBusy, setLikeBusy] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const countRef = useRef(onCommentCountChange);
+  countRef.current = onCommentCountChange;
 
   const saveEdit = async () => {
     if (savingEdit) return;
@@ -953,7 +1009,9 @@ const PostDetail: React.FC<{
     setLoading(true);
     loadComments(post.id)
       .then((list) => {
-        if (active) setComments(list);
+        if (!active) return;
+        setComments(list);
+        countRef.current(list.length);
       })
       .catch(() => {
         if (active) setError('مش عارفين نحمّل التعليقات');
@@ -971,16 +1029,65 @@ const PostDetail: React.FC<{
     setSending(true);
     setError(null);
     try {
-      await addComment(post, myName, body);
+      await addComment(post, myName, body, replyTo);
       setBody('');
+      setReplyTo(null);
       const list = await loadComments(post.id);
       setComments(list);
+      countRef.current(list.length);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'مش عارفين نبعت التعليق');
     } finally {
       setSending(false);
     }
   };
+
+  const likeComment = async (comment: SahabaComment) => {
+    if (likeBusy) return;
+    setLikeBusy(comment.id);
+    const before = comments;
+    setComments((prev) =>
+      prev.map((row) =>
+        row.id === comment.id
+          ? {
+              ...row,
+              liked: !row.liked,
+              likeCount: Math.max(0, row.likeCount + (row.liked ? -1 : 1)),
+            }
+          : row
+      )
+    );
+    try {
+      await toggleCommentLike(post, comment, myName);
+    } catch {
+      setComments(before);
+      setError('مش عارفين نسجّل اللايك، جرّب تاني');
+    } finally {
+      setLikeBusy(null);
+    }
+  };
+
+  const startReply = (parent: SahabaComment, target?: SahabaComment) => {
+    setReplyTo({
+      parentId: parent.id,
+      parentAuthorId: parent.authorId,
+      parentAuthorName: (target ?? parent).authorName,
+    });
+    inputRef.current?.focus();
+  };
+
+  // الردود مستوى واحد: كل رد بيظهر تحت الكومنت الأصلي اللي بيرد عليه.
+  const roots = comments.filter((comment) => !comment.parentId);
+  const rootIds = new Set(roots.map((comment) => comment.id));
+  const repliesByParent = new Map<string, SahabaComment[]>();
+  comments.forEach((comment) => {
+    if (!comment.parentId) return;
+    const bucket = repliesByParent.get(comment.parentId) ?? [];
+    bucket.push(comment);
+    repliesByParent.set(comment.parentId, bucket);
+  });
+  // رد كومنته الأصلي مش موجود (اتشال مثلًا) بيظهر لوحده عشان ما يختفيش.
+  const orphans = comments.filter((comment) => comment.parentId && !rootIds.has(comment.parentId));
 
   return (
     <SheetPortal>
@@ -1082,16 +1189,31 @@ const PostDetail: React.FC<{
             )}
 
             <div className="space-y-2">
-              {comments.map((comment) => (
-                <div key={comment.id} className="rounded-xl bg-slate-50 border border-slate-100 p-2.5">
-                  <p className="text-[10px] font-black text-slate-700">
-                    {comment.authorName}
-                    <span className="font-normal text-slate-400"> · {timeAgo(comment.createdAt)}</span>
-                  </p>
-                  <p className="text-[11px] text-slate-700 leading-relaxed whitespace-pre-wrap mt-0.5">
-                    {comment.body}
-                  </p>
+              {roots.map((comment) => (
+                <div key={comment.id} className="space-y-2">
+                  <CommentRow
+                    comment={comment}
+                    onLike={() => void likeComment(comment)}
+                    onReply={() => startReply(comment)}
+                  />
+                  {(repliesByParent.get(comment.id) ?? []).map((reply) => (
+                    <CommentRow
+                      key={reply.id}
+                      comment={reply}
+                      isReply
+                      onLike={() => void likeComment(reply)}
+                      onReply={() => startReply(comment, reply)}
+                    />
+                  ))}
                 </div>
+              ))}
+              {orphans.map((comment) => (
+                <CommentRow
+                  key={comment.id}
+                  comment={comment}
+                  onLike={() => void likeComment(comment)}
+                  onReply={() => startReply(comment)}
+                />
               ))}
             </div>
           </div>
@@ -1099,12 +1221,27 @@ const PostDetail: React.FC<{
 
         <div className="p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] border-t border-slate-100">
           {error && <p className="text-[10px] font-bold text-rose-600 mb-1">{error}</p>}
+          {replyTo && (
+            <div className="mb-1 flex items-center justify-between gap-2 rounded-lg bg-emerald-50 border border-emerald-100 px-2 py-1">
+              <span className="text-[10px] font-black text-emerald-800">
+                بترد على {replyTo.parentAuthorName}
+              </span>
+              <button
+                type="button"
+                onClick={() => setReplyTo(null)}
+                aria-label="إلغاء الرد"
+                className="p-0.5 rounded-full text-emerald-700 hover:bg-emerald-100"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
           <div className="flex items-end gap-2">
             <textarea
               ref={inputRef}
               value={body}
               onChange={(event) => setBody(event.target.value)}
-              placeholder="اكتب تعليق…"
+              placeholder={replyTo ? `رد على ${replyTo.parentAuthorName}…` : 'اكتب تعليق…'}
               rows={1}
               maxLength={MAX_COMMENT_LENGTH}
               className="flex-1 resize-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"

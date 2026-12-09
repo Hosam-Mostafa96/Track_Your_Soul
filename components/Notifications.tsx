@@ -26,6 +26,7 @@ import {
   MessageCircle,
   Repeat2,
   Quote,
+  CornerUpLeft,
 } from 'lucide-react';
 import { ScheduledRemindersManager } from './ScheduledRemindersManager';
 import { useScheduledReminders } from '../hooks/useScheduledReminders';
@@ -99,6 +100,8 @@ const SAHABA_NOTIFICATION_ICON: Record<SahabaNotificationType, React.ReactNode> 
   comment: <MessageCircle className="w-5 h-5 text-emerald-600" />,
   repost: <Repeat2 className="w-5 h-5 text-blue-600" />,
   quote: <Quote className="w-5 h-5 text-amber-600" />,
+  comment_like: <Heart className="w-5 h-5 text-rose-400" />,
+  comment_reply: <CornerUpLeft className="w-5 h-5 text-emerald-600" />,
 };
 
 function timeAgo(date: Date | null): string {
@@ -132,7 +135,7 @@ const SahabaActivityList: React.FC<{
             </span>
           </div>
           <p className="text-[11px] text-emerald-100/90 font-bold mt-1">
-            أي لايك أو تعليق أو إعادة نشر أو اقتباس على بوستاتك في صحبة بيظهر هنا، ويفضل محفوظ.
+            أي لايك أو تعليق أو رد على تعليقك أو إعادة نشر أو اقتباس في صحبة بيظهر هنا، ويفضل محفوظ.
           </p>
         </div>
         <button
@@ -577,4 +580,3 @@ const Notifications: React.FC<NotificationsProps> = ({
 };
 
 export default Notifications;
-

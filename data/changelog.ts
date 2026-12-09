@@ -36,6 +36,16 @@ export const LAST_SEEN_CHANGELOG_KEY = 'last_seen_notification_id';
  */
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    id: 40,
+    version: 'v6.1',
+    dateLabel: 'حديثاً',
+    category: 'feature',
+    title: 'صحبة: أعداد التفاعل ولايك ورد على التعليقات',
+    message:
+      'كارت البوست في صحبة بقى يوريك عدد الإعجابات والتعليقات والريبوست على طول من غير ما تفتح البوست، وبقيت تقدر تعمل لايك على أي تعليق وترد على التعليقات، والرد بيظهر تحت التعليق نفسه وصاحبه بيوصله تنبيه.',
+    icon: 'heart',
+  },
+  {
     id: 39,
     version: 'v6.1',
     dateLabel: 'حديثاً',
