@@ -36,6 +36,16 @@ export const LAST_SEEN_CHANGELOG_KEY = 'last_seen_notification_id';
  */
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    id: 41,
+    version: 'v6.2',
+    dateLabel: 'حديثاً',
+    category: 'feature',
+    title: 'صحبة: امسح تعليقك أو ردك',
+    message:
+      'بقى في زرار «حذف» على تعليقك أو ردك في صحبة، بيسألك تأكيد قبل المسح. ولو مسحت تعليق أصلي، الردود اللي تحته بتمسح معاه.',
+    icon: 'heart',
+  },
+  {
     id: 40,
     version: 'v6.1',
     dateLabel: 'حديثاً',

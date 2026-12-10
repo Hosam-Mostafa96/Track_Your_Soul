@@ -493,7 +493,8 @@ service cloud.firestore {
             || (isSignedIn() && isCommentLikeAction(postId, commentId))
           );
 
-        // صاحب التعليق أو صاحب البوست أو المشرف.
+        // صاحب التعليق أو صاحب البوست أو المشرف، وصاحب الكومنت الأصلي يمسح الردود اللي تحته
+        // (الحذف بياخد الردود معاه في نفس الدفعة).
         allow delete: if isSignedIn()
           && isValidId(postId)
           && isValidId(commentId)
@@ -501,6 +502,10 @@ service cloud.firestore {
             existing().authorId == request.auth.uid
             || get(/databases/$(database)/documents/sahabaPosts/$(postId)).data.authorId == request.auth.uid
             || isAdmin()
+            || (existing().keys().hasAny(['parentId'])
+              && existing().parentId is string
+              && isValidId(existing().parentId)
+              && get(/databases/$(database)/documents/sahabaPosts/$(postId)/comments/$(existing().parentId)).data.authorId == request.auth.uid)
           );
 
         // لايكات الكومنت: مستند لكل مستخدم، ومحدش يكتب باسم حد تاني.

@@ -41,6 +41,7 @@ import {
   addComment,
   createPost,
   currentUid,
+  deleteComment,
   deletePost,
   displayNameFor,
   editPost,
@@ -928,7 +929,9 @@ const CommentRow: React.FC<{
   isReply?: boolean;
   onLike: () => void;
   onReply: () => void;
-}> = ({ comment, isReply, onLike, onReply }) => (
+  canDelete?: boolean;
+  onDelete?: () => void;
+}> = ({ comment, isReply, onLike, onReply, canDelete, onDelete }) => (
   <div className={`rounded-xl bg-slate-50 border border-slate-100 p-2.5 ${isReply ? 'mr-5 bg-white' : ''}`}>
     <p className="text-[10px] font-black text-slate-700">
       {comment.authorName}
@@ -957,6 +960,16 @@ const CommentRow: React.FC<{
       >
         <CornerUpLeft className="w-3.5 h-3.5" /> رد
       </button>
+      {canDelete && onDelete ? (
+        <button
+          type="button"
+          onClick={onDelete}
+          aria-label="حذف التعليق"
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-black text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+        >
+          <Trash2 className="w-3.5 h-3.5" /> حذف
+        </button>
+      ) : null}
     </div>
   </div>
 );
@@ -986,9 +999,11 @@ const PostDetail: React.FC<{
   const [editError, setEditError] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<SahabaReplyTarget | null>(null);
   const [likeBusy, setLikeBusy] = useState<string | null>(null);
+  const [deletingComment, setDeletingComment] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const countRef = useRef(onCommentCountChange);
   countRef.current = onCommentCountChange;
+  const myUid = currentUid();
 
   const saveEdit = async () => {
     if (savingEdit) return;
@@ -1064,6 +1079,36 @@ const PostDetail: React.FC<{
       setError('مش عارفين نسجّل اللايك، جرّب تاني');
     } finally {
       setLikeBusy(null);
+    }
+  };
+
+  // حذف التعليق: صاحبه بس، والكومنت الأصلي بياخد ردوده معاه.
+  const deleteCommentRow = async (comment: SahabaComment) => {
+    if (deletingComment) return;
+    const question = comment.parentId
+      ? 'تحذف الرد؟'
+      : 'تحذف التعليق؟ هيمسح معاه كل الردود عليه.';
+    if (!window.confirm(`${question} مفيش رجوع بعد كده.`)) return;
+    setDeletingComment(comment.id);
+    setError(null);
+    const before = comments;
+    const gone = new Set([comment.id]);
+    if (!comment.parentId) {
+      comments.forEach((row) => {
+        if (row.parentId === comment.id) gone.add(row.id);
+      });
+    }
+    const next = comments.filter((row) => !gone.has(row.id));
+    setComments(next);
+    countRef.current(next.length);
+    try {
+      await deleteComment(post.id, comment);
+    } catch {
+      setComments(before);
+      countRef.current(before.length);
+      setError('مش عارفين نحذف التعليق، جرّب تاني');
+    } finally {
+      setDeletingComment(null);
     }
   };
 
@@ -1195,6 +1240,8 @@ const PostDetail: React.FC<{
                     comment={comment}
                     onLike={() => void likeComment(comment)}
                     onReply={() => startReply(comment)}
+                    canDelete={comment.authorId === myUid}
+                    onDelete={() => void deleteCommentRow(comment)}
                   />
                   {(repliesByParent.get(comment.id) ?? []).map((reply) => (
                     <CommentRow
@@ -1203,6 +1250,8 @@ const PostDetail: React.FC<{
                       isReply
                       onLike={() => void likeComment(reply)}
                       onReply={() => startReply(comment, reply)}
+                      canDelete={reply.authorId === myUid}
+                      onDelete={() => void deleteCommentRow(reply)}
                     />
                   ))}
                 </div>
@@ -1213,6 +1262,8 @@ const PostDetail: React.FC<{
                   comment={comment}
                   onLike={() => void likeComment(comment)}
                   onReply={() => startReply(comment)}
+                  canDelete={comment.authorId === myUid}
+                  onDelete={() => void deleteCommentRow(comment)}
                 />
               ))}
             </div>
