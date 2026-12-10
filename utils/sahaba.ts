@@ -792,6 +792,29 @@ export async function deletePost(postId: string): Promise<void> {
   await deleteDoc(doc(db, POSTS, postId));
 }
 
+/**
+ * حذف تعليق: صاحبه بس. لو الكومنت أصلي، ردوده بتمسح معاه في نفس الدفعة.
+ * القواعد بتسمح لصاحب الكومنت الأصلي يمسح الردود اللي تحته.
+ */
+export async function deleteComment(postId: string, comment: SahabaComment): Promise<void> {
+  const uid = currentUid();
+  if (!uid) throw new Error('لازم تسجل دخول الأول');
+  if (comment.authorId !== uid) throw new Error('مش من حقك تمسح تعليق مش بتاعك');
+
+  const batch = writeBatch(db);
+  batch.delete(doc(db, POSTS, postId, 'comments', comment.id));
+
+  // الردود مستوى واحد، فمسح الكومنت الأصلي بياخد كل ردوده معاه.
+  if (!comment.parentId) {
+    const replies = await getDocs(
+      query(collection(db, POSTS, postId, 'comments'), where('parentId', '==', comment.id))
+    );
+    replies.docs.forEach((entry) => batch.delete(entry.ref));
+  }
+
+  await batch.commit();
+}
+
 export async function toggleFollow(targetUid: string, following: boolean): Promise<void> {
   const uid = currentUid();
   if (!uid) throw new Error('لازم تسجل دخول الأول');
