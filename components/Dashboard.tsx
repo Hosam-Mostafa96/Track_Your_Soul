@@ -44,7 +44,6 @@ import { arSA as ar } from 'date-fns/locale';
 import { DailyLog, AppWeights, PrayerName, PrayerEntry, Book, User } from '../types';
 import { calculateTotalScore } from '../utils/scoring';
 import confetti from 'canvas-confetti';
-import { TimeWorshipCard } from './TimeWorshipCard';
 import { NextPrayerWidget } from './NextPrayerWidget';
 import { WeeklyCardModal } from './WeeklyCardModal';
 import { DAILY_TADABBUR_SEEDS } from '../utils/quranData';
@@ -735,9 +734,6 @@ const Dashboard: React.FC<DashboardProps> = ({
 
       {/* 1. مواقيت الصلاة القادمة والعد التنازلي */}
       <NextPrayerWidget />
-
-      {/* 1.2 بطاقة عبادة هذه الساعة (تتغير مع الوقت ومع كل فتح) */}
-      <TimeWorshipCard log={log} onUpdateLog={onUpdateLog} onSwitchTab={onSwitchTab} />
 
       {/* 2.4 قائمة مصغرة (Checklist) للأهداف والمهام المتبقية لليوم الحالي */}
       <TodayRemainingGoalsChecklist
