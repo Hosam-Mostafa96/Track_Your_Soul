@@ -335,3 +335,4 @@ export interface WeeklyGoalsSummary {
   todayGoalsCompletedCount: number; // عدد الأهداف المحققة اليوم
   todayRemainingGoalsCount: number; // عدد الأهداف المتبقية لليوم لمواصلة التتابع
 }
+
