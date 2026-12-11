@@ -36,6 +36,16 @@ export const LAST_SEEN_CHANGELOG_KEY = 'last_seen_notification_id';
  */
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    id: 42,
+    version: 'v6.3',
+    dateLabel: 'حديثاً',
+    category: 'update',
+    title: 'شيل بطاقة «عبادة هذه الساعة» من الرئيسية',
+    message:
+      'بطاقة «عبادة هذه الساعة» اتشالت من الصفحة الرئيسية. باقي التطبيق زي ما هو: الصلوات والسنن الرواتب والنقاط والأذكار كلها شغالة زي قبل كده، وعبادات البطاقة دي ما كانتش بتضيف نقاط أصلاً.',
+    icon: 'sparkles',
+  },
+  {
     id: 41,
     version: 'v6.2',
     dateLabel: 'حديثاً',
