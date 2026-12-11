@@ -194,8 +194,6 @@ export interface DailyLog {
   shortfall?: { reasons: string[]; note?: string; perWorship?: Record<string, string> }; // أسباب التقصير (لا تؤثر على السكور)
   customSunnahIds: string[];
   duaIdsCompleted: string[];
-  /** معرّفات عبادات بطاقة «عبادة هذه الساعة» التي أتمها المستخدم اليوم (لا تضيف نقاطاً) */
-  timeWorshipActs?: string[];
   jihadFactor: number;
   hasBurden: boolean;
   isRepented: boolean;
