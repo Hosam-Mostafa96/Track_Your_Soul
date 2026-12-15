@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { computeAutoTarget } from './utils/autoTarget';
+import { useQuickLog } from './hooks/useQuickLog';
 import { loadWeeklyGoalsConfig } from './utils/weeklyGoals';
 import { 
   LayoutDashboard, 
@@ -336,6 +337,9 @@ const App: React.FC = () => {
       return newLogs;
     });
   }, []);
+
+  // التسجيل السريع من الشاشة الرئيسية: يسحب ما سُجّل من برا التطبيق ويضيفه لسجل اليوم
+  useQuickLog({ logs, updateLog, createEmptyLog: INITIAL_LOG, weights, targetScore, ready: logsHydrated });
 
   // رصد فتح وسام جديد فور تحديث السجل — الاحتفال يظهر مكان المستخدم (صفحة التسجيل)
   useEffect(() => {
