@@ -127,7 +127,7 @@
   fetch(base + '?action=ping&token=' + token + '&format=text', { cache: 'no-store' })
     .then(function (r) { return r.text().then(function (t) { return { ok: r.ok, text: t }; }); })
     .then(function (r) {
-      if (r.ok) setStatus('ok', 'الرابط شغال ✓ ' + (r.text || '').trim());
+      if (r.ok) setStatus('ok', (r.text || '').trim() || 'الرابط شغال ✓');
       else setStatus('err', 'الرابط مش شغال: ' + (r.text || '').trim());
     })
     .catch(function () { setStatus('err', 'معرفتش أوصل للسيرفر. اتأكد من النت وجرّب تحديث الصفحة.'); });
