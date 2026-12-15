@@ -36,6 +36,16 @@ export const LAST_SEEN_CHANGELOG_KEY = 'last_seen_notification_id';
  */
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    id: 43,
+    version: 'v6.4',
+    dateLabel: 'حديثاً',
+    category: 'feature',
+    title: 'تسجيل سريع من شاشة فونك',
+    message:
+      'بقى تقدر تسجّل الفروض والأذكار من أزرار على الشاشة الرئيسية من غير ما تفتح أوراد. من صفحة الإعداد تطلع رابطك الخاص وتنزّل ملف الاختصارات، وأي تسجيل من برا بيظهر جوه التطبيق أول ما تفتحه. التسجيل من الأزرار بيتحسب فرض منفرد، ولو صليت جماعة عدّله من التطبيق.',
+    icon: 'bell',
+  },
+  {
     id: 42,
     version: 'v6.3',
     dateLabel: 'حديثاً',

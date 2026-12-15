@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>التسجيل السريع — أوراد</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  :root { --green:#065f46; --green-2:#064e3b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:'Cairo', system-ui, sans-serif; background:#f1f5f9; color:#0f172a; }
+  .wrap { max-width:520px; margin:0 auto; padding:16px 16px 40px; }
+  header { background:linear-gradient(135deg, var(--green) 0%, var(--green-2) 100%); color:#fff; border-radius:24px; padding:20px; }
+  header h1 { font-size:19px; margin:0 0 6px; }
+  header p { font-size:12.5px; opacity:.88; line-height:1.8; margin:0; }
+  .status { font-size:12.5px; margin-top:12px; padding:8px 11px; border-radius:12px; background:rgba(255,255,255,.16); }
+  .status.ok { background:rgba(16,185,129,.28); }
+  .status.err { background:rgba(239,68,68,.3); }
+  .card { background:#fff; border-radius:20px; padding:16px; margin-top:14px; box-shadow:0 4px 14px rgba(15,23,42,.06); }
+  .card h2 { font-size:14px; margin:0 0 10px; color:var(--green-2); }
+  ol, ul { margin:0; padding-inline-start:20px; font-size:13px; line-height:2.1; }
+  li { margin-bottom:2px; }
+  button { font-family:inherit; font-weight:800; border:0; border-radius:14px; padding:12px 14px; font-size:13.5px; cursor:pointer; }
+  .primary { background:var(--green); color:#fff; width:100%; }
+  .primary:active { transform:scale(.99); }
+  .ghost { background:#e2e8f0; color:#0f172a; }
+  .row { display:flex; align-items:center; gap:8px; border-bottom:1px dashed #e2e8f0; padding:9px 0; }
+  .row:last-child { border-bottom:0; }
+  .row .name { flex:1; font-size:13px; font-weight:700; }
+  .row button { padding:7px 11px; font-size:11.5px; background:#ecfdf5; color:#065f46; }
+  .note { font-size:12px; color:#475569; line-height:1.95; }
+  .warn { background:#fffbeb; color:#92400e; border-radius:14px; padding:10px 12px; font-size:12px; margin-top:12px; line-height:1.85; }
+  .hint { font-size:11.5px; color:#64748b; margin-top:8px; line-height:1.8; }
+  code { background:#f1f5f9; border-radius:6px; padding:1px 6px; font-size:11px; direction:ltr; display:inline-block; word-break:break-all; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>التسجيل السريع من الشاشة الرئيسية</h1>
+    <p>من هنا تطلع أزرار على شاشة فونك تسجّل بها الفروض والأذكار بضغطة واحدة، من غير ما تفتح أوراد.</p>
+    <div id="status" class="status">بجرّب الرابط…</div>
+  </header>
+
+  <div class="card">
+    <h2>الخطوات</h2>
+    <ol>
+      <li>نزّل تطبيق <b>HTTP Shortcuts</b> من بلاي ستور (مجاني ومفتوح المصدر).</li>
+      <li>اضغط زر «نزّل ملف الاختصارات» تحت.</li>
+      <li>افتح التطبيق ← قائمة ⋮ ← <b>Import</b> ← اختار الملف اللي نزّلته.</li>
+      <li>هتلاقي مجلد «أوراد» فيه ٨ أزرار. اضغط مطوّل على أي زر ← <b>Add to home screen</b>.</li>
+    </ol>
+    <div style="margin-top:14px">
+      <button id="download" class="primary">نزّل ملف الاختصارات</button>
+      <div class="hint" id="downloadHint">الملف بيتولّد على فونك وفيه رابطك الخاص، مش بيتبعت لأي حد.</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>أو اعملهم بإيدك</h2>
+    <div class="note" style="margin-bottom:8px">كل زر هو طلب GET على الرابط ده. انسخ اللي تحبه:</div>
+    <div id="list"></div>
+  </div>
+
+  <div class="card">
+    <h2>قبل ما تبدأ</h2>
+    <div class="note">
+      الفرض بيتسجل <b>منفرد</b> (١٠٠ نقطة). لو صليته جماعة، عدّله من التطبيق نفسه بعدين.<br>
+      التسجيل بيظهر جوه أوراد أول ما تفتحه، والدرجة بتتحدّث ساعتها.<br>
+      الأذكار بتتسجل كـ«تم» في قائمة اليوم.
+    </div>
+    <div id="browserWarn" class="warn" hidden>
+      يبان إن الصفحة دي مفتوحة في متصفح غير اللي التطبيق متثبت منه. افتحها في <b>كروم</b> (نفس المتصفح اللي ثبّت منه أوراد)، وإلا التطبيق مش هيعرف الرابط.
+    </div>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  var TOKEN_KEY = 'awrad_quicklog_token';
+  var KINDS = [
+    { kind: 'fajr', name: 'الفجر' },
+    { kind: 'dhuhr', name: 'الظهر' },
+    { kind: 'asr', name: 'العصر' },
+    { kind: 'maghrib', name: 'المغرب' },
+    { kind: 'isha', name: 'العشاء' },
+    { kind: 'athkar_morning', name: 'أذكار الصباح' },
+    { kind: 'athkar_evening', name: 'أذكار المساء' }
+  ];
+
+  function newToken() {
+    var bytes = new Uint8Array(24);
+    crypto.getRandomValues(bytes);
+    var s = '';
+    for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function getToken() {
+    var t = '';
+    try { t = localStorage.getItem(TOKEN_KEY) || ''; } catch (e) {}
+    if (!/^[A-Za-z0-9_-]{24,128}$/.test(t)) {
+      t = newToken();
+      try { localStorage.setItem(TOKEN_KEY, t); } catch (e) {}
+    }
+    return t;
+  }
+
+  var token = getToken();
+  var base = location.origin + '/api/quick-log';
+  var statusEl = document.getElementById('status');
+
+  function logUrl(kind) {
+    return base + '?token=' + token + '&log=' + kind + '&format=text';
+  }
+  var scoreUrl = base + '?action=state&token=' + token + '&format=text';
+
+  function setStatus(cls, text) {
+    statusEl.className = 'status ' + cls;
+    statusEl.textContent = text;
+  }
+
+  // فحص سريع إن الرابط شغال فعلًا على السيرفر
+  fetch(base + '?action=ping&token=' + token + '&format=text', { cache: 'no-store' })
+    .then(function (r) { return r.text().then(function (t) { return { ok: r.ok, text: t }; }); })
+    .then(function (r) {
+      if (r.ok) setStatus('ok', (r.text || '').trim() || 'الرابط شغال ✓');
+      else setStatus('err', 'الرابط مش شغال: ' + (r.text || '').trim());
+    })
+    .catch(function () { setStatus('err', 'معرفتش أوصل للسيرفر. اتأكد من النت وجرّب تحديث الصفحة.'); });
+
+  // قائمة الروابط + نسخ
+  var list = document.getElementById('list');
+  var rows = KINDS.map(function (item) {
+    return { name: item.name, url: logUrl(item.kind) };
+  }).concat([{ name: 'درجتي', url: scoreUrl }]);
+
+  rows.forEach(function (row) {
+    var div = document.createElement('div');
+    div.className = 'row';
+    var name = document.createElement('span');
+    name.className = 'name';
+    name.textContent = row.name;
+    var btn = document.createElement('button');
+    btn.textContent = 'انسخ';
+    btn.addEventListener('click', function () {
+      var done = function () { btn.textContent = 'تم النسخ ✓'; setTimeout(function () { btn.textContent = 'انسخ'; }, 1500); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(row.url).then(done).catch(function () { window.prompt('انسخ الرابط:', row.url); });
+      } else {
+        window.prompt('انسخ الرابط:', row.url);
+      }
+    });
+    div.appendChild(name);
+    div.appendChild(btn);
+    list.appendChild(div);
+  });
+
+  // ملف الاستيراد: بيتولّد هنا في المتصفح وفيه الرابط الشخصي
+  document.getElementById('download').addEventListener('click', function () {
+    var shortcuts = KINDS.map(function (item) {
+      return {
+        name: item.name,
+        method: 'GET',
+        url: logUrl(item.kind),
+        responseHandling: { uiType: 'toast', successOutput: 'response' }
+      };
+    }).concat([{
+      name: 'درجتي',
+      method: 'GET',
+      url: scoreUrl,
+      responseHandling: { uiType: 'dialog', successOutput: 'response' }
+    }]);
+
+    var payload = {
+      version: 92,
+      compatibilityVersion: 92,
+      createdAt: new Date().toISOString(),
+      title: 'أوراد',
+      categories: [{ name: 'أوراد', layoutType: 'linear_list', shortcuts: shortcuts }]
+    };
+
+    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'awrad-quick-log.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    document.getElementById('downloadHint').textContent = 'اتنزّل. افتح HTTP Shortcuts ← ⋮ ← Import ← اختار awrad-quick-log.json';
+  });
+
+  // تنبيه لو الصفحة في متصفح تاني غير متصفح التطبيق
+  try {
+    if (!localStorage.getItem('worship_user')) {
+      document.getElementById('browserWarn').hidden = false;
+    }
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
