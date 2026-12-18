@@ -61,6 +61,16 @@ const Subha: React.FC<SubhaProps> = ({ log, onUpdateLog }) => {
     ? (safeCounters as any)[selectedType.key] || 0
     : absoluteCount;
 
+  // الرقم يكبر مع العدد، فمقاس الخط يتقلّص كل ما زادت خاناته حتى يظل داخل الدائرة دائماً
+  const countText = currentCount.toLocaleString();
+  const countDigits = countText.replace(/[^0-9\u0660-\u0669]/g, '').length;
+  const countSizeClass =
+    countDigits <= 3 ? 'text-[9rem] md:text-[11rem]'
+      : countDigits <= 5 ? 'text-[6rem] md:text-[7rem]'
+        : countDigits <= 7 ? 'text-[4.2rem] md:text-[5rem]'
+          : countDigits <= 9 ? 'text-[3.2rem] md:text-[3.8rem]'
+            : 'text-[2.3rem] md:text-[2.8rem]';
+
   const handleIncrement = (e: React.PointerEvent) => {
     if (e.cancelable) e.preventDefault();
     
@@ -203,8 +213,8 @@ const Subha: React.FC<SubhaProps> = ({ log, onUpdateLog }) => {
         className="w-full aspect-square bg-gradient-to-br from-emerald-50 via-white to-teal-50 rounded-[3rem] border-2 border-dashed border-emerald-300 flex flex-col items-center justify-center relative active:scale-95 transition-all duration-75 group cursor-pointer overflow-hidden shadow-inner no-zoom"
       >
         <div className="relative z-10 flex flex-col items-center pointer-events-none">
-          <span className="text-[10rem] md:text-[12rem] font-black font-mono text-emerald-950 tracking-tighter tabular-nums drop-shadow-2xl leading-none">
-            {currentCount.toLocaleString()}
+          <span className={`${countSizeClass} max-w-[94%] text-center font-black font-mono text-emerald-950 tracking-tighter tabular-nums drop-shadow-2xl leading-none whitespace-nowrap`}>
+            {countText}
           </span>
           <div className="mt-8 flex items-center gap-3">
             <Sparkles className="w-6 h-6 text-emerald-400 animate-pulse" />
