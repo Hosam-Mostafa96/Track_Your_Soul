@@ -717,7 +717,7 @@ const App: React.FC = () => {
         </header>
       )}
       <main className={isMushafFullScreen ? 'p-0 m-0 w-full' : 'px-4 -mt-8 relative z-20 max-w-2xl mx-auto'}>
-        {!isMushafFullScreen && !['dashboard', 'entry', 'athkar', 'quran', 'sahaba', 'more'].includes(activeTab) && (
+        {!isMushafFullScreen && !['dashboard', 'entry', 'athkar', 'quran', 'sahaba', 'leaderboard', 'more'].includes(activeTab) && (
           <div className="mb-4 flex items-center gap-2" aria-label="الرجوع">
             <button type="button" onClick={() => setActiveTab('more')} className="min-h-11 px-4 rounded-full bg-white border border-slate-200 shadow-sm text-slate-700 font-black header-font flex items-center gap-1.5 active:scale-95 transition-all">
               <ArrowRight className="w-4 h-4" /> المزيد
@@ -732,17 +732,18 @@ const App: React.FC = () => {
       
       {!isMushafFullScreen && (
         <div className="fixed bottom-3 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 w-full max-w-xl px-2 pointer-events-none flex justify-center app-bottom-nav-container">
-          <nav aria-label="التنقل الرئيسي" className="pointer-events-auto w-full bg-white/95 shadow-2xl rounded-[2rem] px-1.5 py-2 grid grid-cols-6 items-stretch border border-slate-200 backdrop-blur-lg">
+          <nav aria-label="التنقل الرئيسي" className="pointer-events-auto w-full bg-white/95 shadow-2xl rounded-[2rem] px-1 py-2 grid grid-cols-7 items-stretch border border-slate-200 backdrop-blur-lg">
             {[
               {id: 'dashboard', icon: LayoutDashboard, label: 'الرئيسية'},
               {id: 'entry', icon: PenLine, label: 'تسجيل'},
               {id: 'athkar', icon: ScrollText, label: 'الأذكار'},
               {id: 'quran', icon: BookOpen, label: 'القرآن'},
               {id: 'sahaba', icon: Users, label: 'صحبة'},
+              {id: 'leaderboard', icon: Medal, label: 'المنافسة'},
               {id: 'more', icon: LayoutGrid, label: 'المزيد'},
             ].map((tab) => {
               const isActive = tab.id === 'more'
-                ? !['dashboard', 'entry', 'athkar', 'quran', 'sahaba'].includes(activeTab)
+                ? !['dashboard', 'entry', 'athkar', 'quran', 'sahaba', 'leaderboard'].includes(activeTab)
                 : activeTab === tab.id;
               return (
                 <button
@@ -752,8 +753,8 @@ const App: React.FC = () => {
                   onClick={() => setActiveTab(tab.id as Tab)}
                   className={`min-w-0 min-h-[3.75rem] rounded-3xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 transition-all duration-200 active:scale-95 ${isActive ? 'bg-emerald-700 text-white shadow-md' : 'text-slate-500 hover:text-emerald-700 hover:bg-emerald-50'}`}
                 >
-                  <tab.icon className="w-5 h-5 shrink-0" />
-                  <span className="text-[11px] leading-tight font-black header-font whitespace-nowrap">{tab.label}</span>
+                  <tab.icon className="w-[18px] h-[18px] sm:w-5 sm:h-5 shrink-0" />
+                  <span className="text-[10px] sm:text-[11px] leading-tight font-black header-font whitespace-nowrap">{tab.label}</span>
                 </button>
               );
             })}
