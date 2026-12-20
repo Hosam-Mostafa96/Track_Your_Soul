@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { 
   Sun, 
   Moon, 
@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { DailyLog, AthkarReflectionEntry } from '../types';
 import { HisnAlMuslimSection } from './HisnAlMuslimSection';
+import { getPrayerTimesForDate, getUserLocationAndMethod } from '../utils/prayerTimes';
 
 export interface AthkarItem {
   id: string;
@@ -500,13 +501,48 @@ export const ALL_ATHKAR_LIST = [
   ...TRAVEL_ATHKAR.map(a => ({ ...a, category: 'travel' as const, categoryLabel: 'أذكار السفر 🚗' }))
 ];
 
+type AthkarTab = 'morning' | 'evening' | 'sleep' | 'travel';
+interface AthkarResumePosition { tab: AthkarTab; itemId: string; date: string; }
+const ATHKAR_RESUME_KEY = 'awrad_athkar_resume_position';
+
+function suggestedAthkarTab(now = new Date()): AthkarTab {
+  const hour = now.getHours() + now.getMinutes() / 60;
+  try {
+    const settings = getUserLocationAndMethod();
+    const { rawTimes } = getPrayerTimesForDate(now, settings.lat, settings.lng, settings.tzOffset, settings.isEgyptianMethod);
+    if (Number.isFinite(rawTimes.fajr) && Number.isFinite(rawTimes.asr)) {
+      if (hour < rawTimes.fajr || hour >= 21.5) return 'sleep';
+      if (hour < rawTimes.asr) return 'morning';
+      return 'evening';
+    }
+  } catch {
+    // نكمل بحدود ساعة الجهاز إذا تعذر حساب المواقيت.
+  }
+  if (hour < 4 || hour >= 21.5) return 'sleep';
+  if (hour < 15) return 'morning';
+  return 'evening';
+}
+
+function loadAthkarResume(): AthkarResumePosition | null {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(ATHKAR_RESUME_KEY) || 'null');
+    if (parsed && ['morning', 'evening', 'sleep', 'travel'].includes(parsed.tab)
+      && typeof parsed.itemId === 'string' && typeof parsed.date === 'string') return parsed;
+  } catch {}
+  return null;
+}
+
 interface AthkarReadProps {
   log: DailyLog;
   onUpdateLog: (log: DailyLog, activityLabel?: string, activityType?: string) => void;
 }
 
 const AthkarRead: React.FC<AthkarReadProps> = ({ log, onUpdateLog }) => {
-  const [activeTab, setActiveTab] = useState<'morning' | 'evening' | 'sleep' | 'travel'>('morning');
+  const [suggestedTab] = useState<AthkarTab>(() => suggestedAthkarTab());
+  const [activeTab, setActiveTab] = useState<AthkarTab>(suggestedTab);
+  const [resumePosition, setResumePosition] = useState<AthkarResumePosition | null>(() => loadAthkarResume());
+  const [highlightedItemId, setHighlightedItemId] = useState<string | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
   const [showVirtues, setShowVirtues] = useState<Record<string, boolean>>({});
   
   // حالات تدبرات الأذكار
@@ -528,6 +564,63 @@ const AthkarRead: React.FC<AthkarReadProps> = ({ log, onUpdateLog }) => {
 
   const detailedData = log.athkar.completedDetailedAthkar || {};
 
+  const listForTab = (tab: AthkarTab) => tab === 'morning'
+    ? MORNING_ATHKAR
+    : tab === 'evening'
+      ? EVENING_ATHKAR
+      : tab === 'sleep'
+        ? SLEEP_ATHKAR
+        : TRAVEL_ATHKAR;
+
+  const saveResumePosition = (tab: AthkarTab, itemId: string | null) => {
+    if (!itemId) {
+      setResumePosition(null);
+      try { localStorage.removeItem(ATHKAR_RESUME_KEY); } catch {}
+      return;
+    }
+    const position = { tab, itemId, date: log.date };
+    setResumePosition(position);
+    try { localStorage.setItem(ATHKAR_RESUME_KEY, JSON.stringify(position)); } catch {}
+  };
+
+  const firstIncompleteId = (tab: AthkarTab, data: Record<string, number> = detailedData) =>
+    listForTab(tab).find(item => (data[item.id] || 0) < item.count)?.id || null;
+
+  const rememberProgress = (tab: AthkarTab, currentId: string, data: Record<string, number>) => {
+    const list = listForTab(tab);
+    const currentIndex = list.findIndex(item => item.id === currentId);
+    const next = list.slice(Math.max(0, currentIndex))
+      .find(item => (data[item.id] || 0) < item.count)
+      || list.find(item => (data[item.id] || 0) < item.count);
+    saveResumePosition(tab, next?.id || null);
+  };
+
+  const selectAthkarTab = (tab: AthkarTab) => {
+    setActiveTab(tab);
+    saveResumePosition(tab, firstIncompleteId(tab));
+  };
+
+  const resumeItem = resumePosition?.date === log.date
+    ? listForTab(resumePosition.tab).find(item => item.id === resumePosition.itemId)
+    : undefined;
+  const canResume = Boolean(resumeItem && (detailedData[resumeItem.id] || 0) < resumeItem.count);
+
+  const handleResume = () => {
+    if (!resumePosition || !canResume) return;
+    setActiveTab(resumePosition.tab);
+    setHighlightedItemId(resumePosition.itemId);
+    window.setTimeout(() => {
+      document.getElementById(`athkar-${resumePosition.itemId}`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 80);
+    if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = window.setTimeout(() => setHighlightedItemId(null), 4500);
+  };
+
+  useEffect(() => () => {
+    if (highlightTimerRef.current) window.clearTimeout(highlightTimerRef.current);
+  }, []);
+
   const handleThikrTap = (id: string, maxCount: number) => {
     // اهتزاز خفيف للهواتف
     if (typeof navigator !== 'undefined' && navigator.vibrate) {
@@ -544,6 +637,7 @@ const AthkarRead: React.FC<AthkarReadProps> = ({ log, onUpdateLog }) => {
       ...detailedData,
       [id]: nextCount
     };
+    rememberProgress(activeTab, id, updatedDetailed);
 
     // حساب نسبة الإنجاز والمساندة لتعليم قائمة الأذكار المعنية تلقائياً
     const currentList = listToUse;
@@ -592,6 +686,7 @@ const AthkarRead: React.FC<AthkarReadProps> = ({ log, onUpdateLog }) => {
       ...detailedData,
       [id]: nextCount
     };
+    rememberProgress(activeTab, id, updatedDetailed);
 
     const currentList = listToUse;
     const completedCountInList = currentList.filter(item => {
@@ -648,6 +743,7 @@ const AthkarRead: React.FC<AthkarReadProps> = ({ log, onUpdateLog }) => {
         }
       };
       
+      saveResumePosition(activeTab, listToUse[0]?.id || null);
       const tabName = activeTab === 'morning' ? 'الصباح' : (activeTab === 'evening' ? 'المساء' : (activeTab === 'sleep' ? 'النوم' : 'السفر'));
       onUpdateLog(updatedLog, `صَفّر عدادات أذكار ${tabName}`, 'athkar');
     }
@@ -884,7 +980,7 @@ const AthkarRead: React.FC<AthkarReadProps> = ({ log, onUpdateLog }) => {
         {/* أزرار التبديل الفخمة */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 mt-6 p-1 bg-slate-50 rounded-2xl">
           <button
-            onClick={() => setActiveTab('morning')}
+            onClick={() => selectAthkarTab('morning')}
             className={`py-4.5 rounded-xl font-bold header-font text-[10px] sm:text-xs flex flex-col sm:flex-row items-center justify-center gap-1.5 transition-all ${
               activeTab === 'morning'
                 ? 'bg-white text-amber-600 shadow-md transform scale-[1.02]'
@@ -899,7 +995,7 @@ const AthkarRead: React.FC<AthkarReadProps> = ({ log, onUpdateLog }) => {
           </button>
           
           <button
-            onClick={() => setActiveTab('evening')}
+            onClick={() => selectAthkarTab('evening')}
             className={`py-4.5 rounded-xl font-bold header-font text-[10px] sm:text-xs flex flex-col sm:flex-row items-center justify-center gap-1.5 transition-all ${
               activeTab === 'evening'
                 ? 'bg-slate-900 text-slate-100 shadow-lg transform scale-[1.02]'
@@ -914,7 +1010,7 @@ const AthkarRead: React.FC<AthkarReadProps> = ({ log, onUpdateLog }) => {
           </button>
 
           <button
-            onClick={() => setActiveTab('sleep')}
+            onClick={() => selectAthkarTab('sleep')}
             className={`py-4.5 rounded-xl font-bold header-font text-[10px] sm:text-xs flex flex-col sm:flex-row items-center justify-center gap-1.5 transition-all ${
               activeTab === 'sleep'
                 ? 'bg-indigo-950 text-indigo-300 shadow-lg transform scale-[1.02]'
@@ -929,7 +1025,7 @@ const AthkarRead: React.FC<AthkarReadProps> = ({ log, onUpdateLog }) => {
           </button>
 
           <button
-            onClick={() => setActiveTab('travel')}
+            onClick={() => selectAthkarTab('travel')}
             className={`py-4.5 rounded-xl font-bold header-font text-[10px] sm:text-xs flex flex-col sm:flex-row items-center justify-center gap-1.5 transition-all ${
               activeTab === 'travel'
                 ? 'bg-teal-800 text-teal-100 shadow-lg transform scale-[1.02]'
@@ -942,6 +1038,21 @@ const AthkarRead: React.FC<AthkarReadProps> = ({ log, onUpdateLog }) => {
               {`${getCompletedCountFor(TRAVEL_ATHKAR)}/${TRAVEL_ATHKAR.length}`}
             </span>
           </button>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <p className="text-xs text-slate-500 font-bold">
+            فتحنا لك أذكار {suggestedTab === 'morning' ? 'الصباح' : suggestedTab === 'evening' ? 'المساء' : 'النوم'} حسب وقتك ومواقيت الصلاة، وتقدر تبدّل يدويًا في أي وقت.
+          </p>
+          {canResume && (
+            <button
+              type="button"
+              onClick={handleResume}
+              className="min-h-11 px-4 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white font-black header-font shadow-sm active:scale-95 transition-all"
+            >
+              أكمل من حيث توقفت
+            </button>
+          )}
         </div>
 
         {/* شريط الإجراءات: الانتقال للحصن ومفكرة تدبرات الأذكار */}
@@ -1036,12 +1147,15 @@ const AthkarRead: React.FC<AthkarReadProps> = ({ log, onUpdateLog }) => {
                 </div>
               )}
 
-              <div 
+              <div
+                id={`athkar-${item.id}`}
                 onClick={() => handleThikrTap(item.id, item.count)}
-                className={`bg-white rounded-3xl p-5 border transition-all duration-300 cursor-pointer hover:border-slate-300 active:scale-[0.98] relative overflow-hidden select-none tap-highlight-transparent ${
-                  isDone 
-                    ? 'border-emerald-100 bg-emerald-50/20 shadow-sm' 
-                    : 'border-slate-100 shadow-sm'
+                className={`bg-white rounded-3xl p-5 border transition-all duration-300 cursor-pointer hover:border-slate-300 active:scale-[0.98] relative overflow-hidden select-none tap-highlight-transparent scroll-mt-32 ${
+                  highlightedItemId === item.id
+                    ? 'border-amber-400 ring-4 ring-amber-200 shadow-lg'
+                    : isDone
+                      ? 'border-emerald-100 bg-emerald-50/20 shadow-sm'
+                      : 'border-slate-100 shadow-sm'
                 }`}
               >
                 {/* ترقيم وقفل الذكر عند الإتمام */}
@@ -1455,7 +1569,7 @@ const AthkarRead: React.FC<AthkarReadProps> = ({ log, onUpdateLog }) => {
                         <button
                           onClick={() => {
                             setShowAllNotebookModal(false);
-                            setActiveTab(entry.category as any);
+                            selectAthkarTab(entry.category as AthkarTab);
                             setOpenReflectionId(entry.id);
                             setReflectionInputs(prev => ({ ...prev, [entry.id]: entry.text }));
                           }}

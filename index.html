@@ -3,7 +3,7 @@
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>تطبيق إدارة العبادات والأوراد</title>
     
     <!-- كود التحويل التلقائي لضمان انتقال المستخدمين من الرابط القديم للجديد -->
@@ -17,6 +17,21 @@
         })();
     </script>
 
+    <script>
+        // تطبيق راحة العين قبل أول رسم حتى لا تومض الصفحة عند فتح التطبيق ليلًا.
+        (function() {
+            try {
+                var saved = JSON.parse(localStorage.getItem('awrad_appearance') || '{}');
+                var theme = ['light','dark','auto'].includes(saved.theme) ? saved.theme : 'light';
+                var fontSize = ['small','medium','large'].includes(saved.fontSize) ? saved.fontSize : 'medium';
+                var dark = theme === 'dark' || (theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+                document.documentElement.classList.toggle('awrad-dark', dark);
+                document.documentElement.dataset.awradTheme = theme;
+                document.documentElement.dataset.awradFontSize = fontSize;
+                document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+            } catch (e) {}
+        })();
+    </script>
     <!-- PWA Meta Tags -->
     <meta name="theme-color" content="#065f46">
     <meta name="mobile-web-app-capable" content="yes">
@@ -131,6 +146,49 @@
           50% { transform: translateY(-10px); }
         }
         .animate-bounce-slow { animation: bounce-slow 3s infinite ease-in-out; }
+
+
+        /* راحة العين: حجم خط عام يحرّك مقاسات rem في الواجهة والقراءة. */
+        html[data-awrad-font-size="small"] { font-size: 15px; }
+        html[data-awrad-font-size="medium"] { font-size: 16px; }
+        html[data-awrad-font-size="large"] { font-size: 18px; }
+
+        /* الوضع الليلي العام: أسطح داكنة هادئة وتباين مقروء دون قلب الصور أو الألوان المميزة. */
+        html.awrad-dark body { background-color: #0b1712; color: #e7f0ea; }
+        html.awrad-dark .bg-white,
+        html.awrad-dark .bg-white\/95,
+        html.awrad-dark .bg-slate-50,
+        html.awrad-dark .bg-slate-50\/80,
+        html.awrad-dark .bg-slate-50\/70,
+        html.awrad-dark .bg-slate-100 { background-color: #14231c !important; }
+        html.awrad-dark .bg-emerald-50,
+        html.awrad-dark .bg-teal-50,
+        html.awrad-dark .bg-amber-50 { background-color: #1b2d23 !important; }
+        html.awrad-dark .text-slate-900,
+        html.awrad-dark .text-slate-800,
+        html.awrad-dark .text-slate-700,
+        html.awrad-dark .text-emerald-950,
+        html.awrad-dark .text-emerald-900 { color: #eef6f1 !important; }
+        html.awrad-dark .text-slate-600,
+        html.awrad-dark .text-slate-500,
+        html.awrad-dark .text-slate-400 { color: #b8c8be !important; }
+        html.awrad-dark .border-slate-50,
+        html.awrad-dark .border-slate-100,
+        html.awrad-dark .border-slate-200,
+        html.awrad-dark .border-emerald-100,
+        html.awrad-dark .border-emerald-200 { border-color: #2a4034 !important; }
+        html.awrad-dark input,
+        html.awrad-dark textarea,
+        html.awrad-dark select {
+            background-color: #0f1e17 !important;
+            color: #eef6f1 !important;
+            border-color: #2a4034 !important;
+        }
+        html.awrad-dark input::placeholder,
+        html.awrad-dark textarea::placeholder { color: #91a79a !important; }
+        html.awrad-dark .shadow-sm,
+        html.awrad-dark .shadow-xl,
+        html.awrad-dark .shadow-2xl { box-shadow: 0 10px 30px rgba(0,0,0,.28) !important; }
 
         @media all and (display-mode: standalone) {
           body { padding-top: env(safe-area-inset-top); }

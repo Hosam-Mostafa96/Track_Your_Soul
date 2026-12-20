@@ -51,7 +51,7 @@ import { WeeklyGoalsDashboardCard } from './WeeklyGoalsDashboardCard';
 import { TodayRemainingGoalsChecklist } from './TodayRemainingGoalsChecklist';
 import { WeeklyGoalsSettingsModal } from './WeeklyGoalsSettingsModal';
 import { SeasonalModeWidget } from './SeasonalModeWidget';
-import { getIslamicDateString } from '../utils/prayerTimes';
+import { getIslamicDateString, getPrayerTimesForDate, getUserLocationAndMethod } from '../utils/prayerTimes';
 import { isFajrBadgeUnlocked } from '../utils/dailyBadges';
 import { loadWeeklyGoalsConfig, calculateWeeklyGoalsProgress } from '../utils/weeklyGoals';
 import { WeeklyGoalsConfig } from '../types';
@@ -96,6 +96,12 @@ const Dashboard: React.FC<DashboardProps> = ({
   const [readingInput, setReadingInput] = useState('');
   const [showiOSInstructions, setShowiOSInstructions] = useState(false);
   const [showWeeklyGoalsSettings, setShowWeeklyGoalsSettings] = useState(false);
+  const [showHomeDetails, setShowHomeDetails] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
   const [goalsConfig, setGoalsConfig] = useState<WeeklyGoalsConfig>(loadWeeklyGoalsConfig);
 
   const weeklyGoalsSummary = useMemo(() => {
@@ -704,6 +710,36 @@ const Dashboard: React.FC<DashboardProps> = ({
     return null;
   };
 
+
+  const todayNow = useMemo(() => {
+    const hour = now.getHours() + now.getMinutes() / 60;
+    let athkarTab: 'morning' | 'evening' | 'sleep' = hour < 4 || hour >= 21.5 ? 'sleep' : hour < 15 ? 'morning' : 'evening';
+    try {
+      const settings = getUserLocationAndMethod();
+      const { rawTimes } = getPrayerTimesForDate(now, settings.lat, settings.lng, settings.tzOffset, settings.isEgyptianMethod);
+      if (Number.isFinite(rawTimes.fajr) && Number.isFinite(rawTimes.asr)) {
+        athkarTab = hour < rawTimes.fajr || hour >= 21.5 ? 'sleep' : hour < rawTimes.asr ? 'morning' : 'evening';
+      }
+    } catch {}
+    const athkarLabel = athkarTab === 'morning' ? 'أذكار الصباح' : athkarTab === 'evening' ? 'أذكار المساء' : 'أذكار النوم';
+    const athkarDone = Boolean(log.athkar.checklists?.[athkarTab]);
+    const unrecordedPrayers = Object.values(PrayerName).filter(name => !log.prayers[name]?.performed);
+    const quranRub = (log.quran.hifzRub || 0) + (log.quran.revisionRub || 0);
+    const remainingSummary = [
+      unrecordedPrayers.length ? `صلوات لم تُسجل: ${unrecordedPrayers.join('، ')}` : 'كل الصلوات مسجلة',
+      athkarDone ? `${athkarLabel} مكتملة` : `${athkarLabel} لم تكتمل`,
+      quranRub > 0 ? `ورد القرآن المسجل: ${quranRub} ربع` : 'ورد القرآن لم يُسجل بعد',
+    ];
+    const nextAction = !athkarDone
+      ? { label: `أكمل ${athkarLabel}`, description: `الخطوة التالية المناسبة لوقتك هي ${athkarLabel}.`, onClick: () => onSwitchTab('athkar') }
+      : quranRub === 0
+        ? { label: 'ابدأ ورد القرآن', description: 'أذكار وقتك مكتملة، وورد القرآن لم يُسجل بعد.', onClick: () => onSwitchTab('quran') }
+        : unrecordedPrayers.length
+          ? { label: 'سجّل صلاتك', description: `متبقي تسجيل: ${unrecordedPrayers.join('، ')}.`, onClick: () => onSwitchTab('entry') }
+          : { label: 'راجع تسجيل اليوم', description: 'الأساسيات المسجلة مكتملة؛ راجع يومك أو أكمل ما تحب.', onClick: () => onSwitchTab('entry') };
+    return { nextAction, remainingSummary };
+  }, [log, now, onSwitchTab]);
+
   const moodConfig = [
     { value: 1, label: 'ضيق', icon: <Ghost className="w-5 h-5" />, color: 'text-slate-400', bg: 'bg-slate-50' },
     { value: 2, label: 'قلق', icon: <Frown className="w-5 h-5" />, color: 'text-amber-500', bg: 'bg-amber-50' },
@@ -715,6 +751,16 @@ const Dashboard: React.FC<DashboardProps> = ({
   return (
     <div className="space-y-5 animate-in fade-in duration-500 pb-20 text-right" dir="rtl">
       
+      {/* 1. مواقيت الصلاة القادمة والعد التنازلي */}
+      <NextPrayerWidget nextAction={todayNow.nextAction} remainingSummary={todayNow.remainingSummary} />
+
+      {/* 2.4 قائمة مصغرة (Checklist) للأهداف والمهام المتبقية لليوم الحالي */}
+      <TodayRemainingGoalsChecklist
+        summary={weeklyGoalsSummary}
+        onNavigateTab={onSwitchTab}
+        onOpenWeeklyGoalsModal={() => setShowWeeklyGoalsSettings(true)}
+      />
+
       {/* بطاقة تثبيت التطبيق */}
       {(installPrompt || (isIOS && !isStandalone)) && (
         <div className="bg-amber-50 border border-amber-200 rounded-[2rem] p-5 shadow-sm animate-bounce-slow flex items-center justify-between">
@@ -732,15 +778,6 @@ const Dashboard: React.FC<DashboardProps> = ({
         </div>
       )}
 
-      {/* 1. مواقيت الصلاة القادمة والعد التنازلي */}
-      <NextPrayerWidget />
-
-      {/* 2.4 قائمة مصغرة (Checklist) للأهداف والمهام المتبقية لليوم الحالي */}
-      <TodayRemainingGoalsChecklist
-        summary={weeklyGoalsSummary}
-        onNavigateTab={onSwitchTab}
-        onOpenWeeklyGoalsModal={() => setShowWeeklyGoalsSettings(true)}
-      />
 
       {/* 1.5 وضع المواسم الإسلامية التلقائي (رمضان، الأيام البيض، الإثنين والخميس، ذو الحجة...) */}
       <SeasonalModeWidget
@@ -980,6 +1017,23 @@ const Dashboard: React.FC<DashboardProps> = ({
         </div>
       </div>
 
+      <button
+        type="button"
+        aria-expanded={showHomeDetails}
+        onClick={() => setShowHomeDetails(value => !value)}
+        className="w-full min-h-14 rounded-[2rem] bg-white border border-slate-100 shadow-sm px-6 py-4 flex items-center justify-between gap-3 text-right active:scale-[0.99] transition-all"
+      >
+        <span>
+          <span className="block font-black text-slate-800 header-font">الأوسمة والرسوم وحصاد الأسبوع</span>
+          <span className="block text-xs text-slate-500 font-bold mt-0.5">مطوية لتظل الرئيسية مركزة على اليوم الآن</span>
+        </span>
+        <span className="shrink-0 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-black">
+          {showHomeDetails ? 'إخفاء' : 'عرض'}
+        </span>
+      </button>
+
+      {showHomeDetails && (
+      <>
       {/* 4. أوسمة الأبرار اليوم */}
       <div className="bg-white rounded-[2.5rem] p-7 shadow-sm border border-slate-100">
         <div className="flex items-center gap-3 mb-6"><Award className="w-6 h-6 text-amber-500" /><h3 className="text-xl font-bold text-slate-800 header-font">أوسمة الأبرار اليوم</h3></div>
@@ -1266,6 +1320,9 @@ const Dashboard: React.FC<DashboardProps> = ({
           </ResponsiveContainer>
         </div>
       </div>
+
+      </>
+      )}
 
       {/* مودال بطاقة الإنجاز الأسبوعي القابلة للمشاركة */}
       <WeeklyCardModal

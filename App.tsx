@@ -28,7 +28,9 @@ import {
   Shield,
   TrendingUp,
   CheckSquare,
-  Users
+  Users,
+  LayoutGrid,
+  ArrowRight
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { arSA as ar } from 'date-fns/locale';
@@ -54,6 +56,7 @@ import BookLibrary from './components/BookLibrary';
 import Subha from './components/Subha';
 import QuranPage from './components/QuranPage';
 import SahabaPage from './components/SahabaPage';
+import MorePage from './components/MorePage';
 import Notifications from './components/Notifications';
 import HeartTazkiya from './components/HeartTazkiya';
 import AthkarRead from './components/AthkarRead';
@@ -74,6 +77,7 @@ import { AccentColorId, applyAccentColor, getStoredAccentColor } from './utils/a
 import { getUnreadChangelogCount, markAllChangelogAsSeen } from './data/changelog';
 import WelcomeTour, { isWelcomePending, markWelcomePending, clearWelcomePending } from './components/WelcomeTour';
 import { countUnreadNotifications } from './utils/sahaba';
+import { AppearanceSettings, applyAppearance, loadAppearance } from './utils/appearance';
 
 const INITIAL_LOG = (date: string): DailyLog => ({
   date,
@@ -127,7 +131,7 @@ const markCelebrationSeen = (key: string): boolean => {
 };
 
 const App: React.FC = () => {
-  type Tab = 'dashboard' | 'tasks' | 'fortress' | 'entry' | 'athkar' | 'forty' | 'heart' | 'leaderboard' | 'timer' | 'subha' | 'quran' | 'sahaba' | 'library' | 'stats' | 'notes' | 'profile' | 'history' | 'contact' | 'guide' | 'notifications';
+  type Tab = 'dashboard' | 'tasks' | 'fortress' | 'entry' | 'athkar' | 'forty' | 'heart' | 'leaderboard' | 'timer' | 'subha' | 'quran' | 'sahaba' | 'library' | 'stats' | 'notes' | 'profile' | 'history' | 'contact' | 'guide' | 'notifications' | 'more';
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
   const [logs, setLogs] = useState<Record<string, DailyLog>>({});
 
@@ -168,6 +172,7 @@ const App: React.FC = () => {
   const [showWorshipMindCorrelation, setShowWorshipMindCorrelation] = useState(false);
   const [showKaffarahModal, setShowKaffarahModal] = useState(false);
   const [accentColor, setAccentColor] = useState<AccentColorId>(() => getStoredAccentColor());
+  const [appearance, setAppearance] = useState<AppearanceSettings>(() => loadAppearance());
   const [unreadUpdatesCount, setUnreadUpdatesCount] = useState<number>(() => getUnreadChangelogCount());
   const [notificationsInitialTab, setNotificationsInitialTab] = useState<'reminders' | 'sahaba' | 'changelog'>(() =>
     getUnreadChangelogCount() > 0 ? 'changelog' : 'reminders'
@@ -176,6 +181,19 @@ const App: React.FC = () => {
   useEffect(() => {
     applyAccentColor(accentColor, true);
   }, [accentColor]);
+
+  useEffect(() => {
+    applyAppearance(appearance);
+    if (appearance.theme !== 'auto') return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => applyAppearance(appearance, false);
+    media.addEventListener?.('change', onChange);
+    return () => media.removeEventListener?.('change', onChange);
+  }, [appearance]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [activeTab]);
 
   // Scheduled Daily Reminders System
   const scheduledReminders = useScheduledReminders();
@@ -570,6 +588,7 @@ const App: React.FC = () => {
       case 'guide': return <WorshipGuide />;
       case 'contact': return <ContactUs />;
       case 'notifications': return <Notifications onBack={() => setActiveTab('dashboard')} remindersManager={scheduledReminders} initialTab={notificationsInitialTab} unreadUpdatesCount={unreadUpdatesCount} onMarkUpdatesSeen={() => setUnreadUpdatesCount(0)} sahabaUnreadCount={sahabaUnread} onMarkSahabaSeen={() => setSahabaUnread(0)} onOpenSahaba={() => setActiveTab('sahaba')} />;
+      case 'more': return <MorePage onOpen={(tab) => setActiveTab(tab as Tab)} appearance={appearance} onAppearanceChange={setAppearance} />;
       default: return null;
     }
   };
@@ -697,36 +716,48 @@ const App: React.FC = () => {
           </div>
         </header>
       )}
-      <main className={isMushafFullScreen ? 'p-0 m-0 w-full' : 'px-4 -mt-8 relative z-20 max-w-2xl mx-auto'}>{renderContent()}</main>
+      <main className={isMushafFullScreen ? 'p-0 m-0 w-full' : 'px-4 -mt-8 relative z-20 max-w-2xl mx-auto'}>
+        {!isMushafFullScreen && !['dashboard', 'entry', 'athkar', 'quran', 'sahaba', 'more'].includes(activeTab) && (
+          <div className="mb-4 flex items-center gap-2" aria-label="الرجوع">
+            <button type="button" onClick={() => setActiveTab('more')} className="min-h-11 px-4 rounded-full bg-white border border-slate-200 shadow-sm text-slate-700 font-black header-font flex items-center gap-1.5 active:scale-95 transition-all">
+              <ArrowRight className="w-4 h-4" /> المزيد
+            </button>
+            <button type="button" onClick={() => setActiveTab('dashboard')} className="min-h-11 px-4 rounded-full bg-white border border-slate-200 shadow-sm text-slate-700 font-black header-font active:scale-95 transition-all">
+              الرئيسية
+            </button>
+          </div>
+        )}
+        {renderContent()}
+      </main>
       
       {!isMushafFullScreen && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 w-full max-w-[98vw] pointer-events-none flex justify-center app-bottom-nav-container">
-          <div className="relative w-fit pointer-events-auto">
-            <div className="absolute left-0 top-0 bottom-0 w-8 bg-gradient-to-r from-white/80 to-transparent rounded-l-full pointer-events-none z-10"></div>
-            <nav className="bg-white/95 shadow-2xl rounded-full px-6 py-3 flex items-center gap-1 border border-slate-200 backdrop-blur-lg overflow-x-auto no-scrollbar max-w-[92vw]">
-              {[
-                {id: 'dashboard', icon: LayoutDashboard, label: 'الرئيسية'},
-                {id: 'tasks', icon: CheckSquare, label: 'المهام'},
-                {id: 'entry', icon: PenLine, label: 'تسجيل'},
-                {id: 'athkar', icon: ScrollText, label: 'الأذكار'},
-                {id: 'quran', icon: BookOpen, label: 'القرآن'},
-                {id: 'sahaba', icon: Users, label: 'صحبة'},
-                {id: 'leaderboard', icon: Medal, label: 'المنافسة'},
-                {id: 'fortress', icon: Shield, label: 'قلعة الإيمان'},
-                {id: 'forty', icon: Target, label: 'تحدي الأربعين'},
-                {id: 'subha', icon: Orbit, label: 'السبحة'},
-                {id: 'timer', icon: TimerIcon, label: 'المؤقت'},
-                {id: 'heart', icon: Heart, label: 'التزكية'},
-                {id: 'library', icon: Library, label: 'المكتبة'},
-                {id: 'stats', icon: BarChart3, label: 'إحصائيات'},
-                {id: 'notes', icon: NotebookPen, label: 'اليوميات'},
-                {id: 'contact', icon: Send, label: 'تواصل'},
-              ].map((tab) => (
-                <button key={tab.id} onClick={() => setActiveTab(tab.id as Tab)} className={`flex flex-col items-center min-w-[3.8rem] px-1 transition-all duration-300 ${activeTab === tab.id ? 'text-emerald-600 scale-110' : 'text-slate-400 hover:text-slate-600'}`}><tab.icon className="w-5 h-5" /><span className="text-[8px] mt-1 font-bold header-font whitespace-nowrap">{tab.label}</span></button>
-              ))}
-            </nav>
-            <div className="absolute left-1 top-1/2 -translate-y-1/2 p-1 bg-emerald-500 rounded-full text-white shadow-lg animate-pulse z-20"><ChevronLeft className="w-3 h-3" /></div>
-          </div>
+        <div className="fixed bottom-3 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 w-full max-w-xl px-2 pointer-events-none flex justify-center app-bottom-nav-container">
+          <nav aria-label="التنقل الرئيسي" className="pointer-events-auto w-full bg-white/95 shadow-2xl rounded-[2rem] px-1.5 py-2 grid grid-cols-6 items-stretch border border-slate-200 backdrop-blur-lg">
+            {[
+              {id: 'dashboard', icon: LayoutDashboard, label: 'الرئيسية'},
+              {id: 'entry', icon: PenLine, label: 'تسجيل'},
+              {id: 'athkar', icon: ScrollText, label: 'الأذكار'},
+              {id: 'quran', icon: BookOpen, label: 'القرآن'},
+              {id: 'sahaba', icon: Users, label: 'صحبة'},
+              {id: 'more', icon: LayoutGrid, label: 'المزيد'},
+            ].map((tab) => {
+              const isActive = tab.id === 'more'
+                ? !['dashboard', 'entry', 'athkar', 'quran', 'sahaba'].includes(activeTab)
+                : activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => setActiveTab(tab.id as Tab)}
+                  className={`min-w-0 min-h-[3.75rem] rounded-3xl px-0.5 py-1.5 flex flex-col items-center justify-center gap-1 transition-all duration-200 active:scale-95 ${isActive ? 'bg-emerald-700 text-white shadow-md' : 'text-slate-500 hover:text-emerald-700 hover:bg-emerald-50'}`}
+                >
+                  <tab.icon className="w-5 h-5 shrink-0" />
+                  <span className="text-[11px] leading-tight font-black header-font whitespace-nowrap">{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
         </div>
       )}
 
