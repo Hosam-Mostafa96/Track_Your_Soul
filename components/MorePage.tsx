@@ -9,7 +9,6 @@ import {
   History,
   Library,
   Lightbulb,
-  Medal,
   Moon,
   NotebookPen,
   Orbit,
@@ -46,7 +45,6 @@ const GROUPS = [
     items: [
       { id: 'stats', label: 'إحصائيات', description: 'تقارير تقدمك ومؤشراتك', icon: BarChart3 },
       { id: 'history', label: 'سجل الأيام', description: 'سجل أيامك وأورادك السابقة', icon: History },
-      { id: 'leaderboard', label: 'المنافسة', description: 'ترتيب المنافسة والمشاركين', icon: Medal },
     ],
   },
   {
