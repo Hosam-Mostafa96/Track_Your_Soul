@@ -2,7 +2,12 @@ import React, { useState, useEffect, useRef } from 'react';
 import { MapPin, Info, ArrowLeftRight, Compass, Settings, HelpCircle, ChevronDown, ChevronUp, Bell, BellOff } from 'lucide-react';
 import { getPrayerTimesForDate, CITIES_DATABASE, PrayerTimes } from '../utils/prayerTimes';
 
-export const NextPrayerWidget: React.FC = () => {
+interface NextPrayerWidgetProps {
+  nextAction?: { label: string; description: string; onClick: () => void };
+  remainingSummary?: string[];
+}
+
+export const NextPrayerWidget: React.FC<NextPrayerWidgetProps> = ({ nextAction, remainingSummary = [] }) => {
   const [currentCityName, setCurrentCityName] = useState<string>('الشيخ زايد');
   const [isEgyptianMethod, setIsEgyptianMethod] = useState<boolean>(true);
   const [showAllPrayers, setShowAllPrayers] = useState<boolean>(false);
@@ -305,6 +310,34 @@ export const NextPrayerWidget: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {(nextAction || remainingSummary.length > 0) && (
+          <div className="relative z-10 mt-6 rounded-3xl bg-white/10 border border-white/15 p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-black text-amber-300 header-font">اليوم الآن</p>
+                {nextAction && <p className="text-sm font-bold text-emerald-50 mt-1">{nextAction.description}</p>}
+              </div>
+              {nextAction && (
+                <button type="button" onClick={nextAction.onClick} className="min-h-12 shrink-0 px-5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-black header-font shadow-md active:scale-95 transition-all">
+                  {nextAction.label}
+                </button>
+              )}
+            </div>
+            {remainingSummary.length > 0 && (
+              <div className="flex flex-wrap gap-2" aria-label="ملخص متبقي اليوم">
+                {remainingSummary.map((item) => (
+                  <span key={item} className="px-3 py-1.5 rounded-full bg-black/20 border border-white/10 text-xs font-bold text-emerald-50">{item}</span>
+                ))}
+              </div>
+            )}
+            {!customCoords && (
+              <p className="text-xs font-bold text-emerald-100/80">
+                المواقيت محسوبة حاليًا على {locationLabel}؛ اضغط «تحديد بموقعي» لضبطها على مكانك.
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Footer controls inside the card */}
         <div className="relative z-10 grid grid-cols-3 gap-2 mt-6 pt-4 border-t border-white/10 text-center text-[10px] font-bold text-emerald-100/80">
