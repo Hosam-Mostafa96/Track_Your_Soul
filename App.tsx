@@ -302,40 +302,172 @@ const App: React.FC = () => {
 
   const booksRef = useRef(books);
   booksRef.current = books;
-  const syncToCloudRef = useRef<any>(null);
+  const logsRef = useRef(logs);
+  logsRef.current = logs;
+  const userRef = useRef(user);
+  userRef.current = user;
+  const syncEnabledRef = useRef(isGlobalSyncEnabled);
+  syncEnabledRef.current = isGlobalSyncEnabled;
+
+  // مزامنة موثوقة مع Google Sheets: طابور محفوظ على الجهاز يُرسل فورًا تقريبًا،
+  // ويُفرَّغ عند إخفاء الصفحة/إغلاقها، ويُعاد تلقائيًا عند عودة الاتصال أو فشل الإرسال.
+  // قبل هذا كان الإرسال مؤجلًا ثانيتين بلا أي تفريغ أو إعادة، فكان إغلاق الهاتف
+  // أو تبديل التطبيق أو انقطاع لحظي يضيّع تحديث الشيت حتى نشاط تالٍ.
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'pending' | 'syncing' | 'error'>(() =>
+    localStorage.getItem('worship_sync_pending') === '1' ? 'pending' : 'idle'
+  );
+  const pendingSyncRef = useRef<{ logs: any; books: any; force: boolean; activityLabel?: string; activityType?: string; seq: number } | null>(null);
+  const syncSeqRef = useRef(0);
+  const syncInFlightRef = useRef(false);
+  const syncRetryRef = useRef<number | null>(null);
+
+  const markSyncPending = (pending: boolean) => {
+    try {
+      if (pending) localStorage.setItem('worship_sync_pending', '1');
+      else localStorage.removeItem('worship_sync_pending');
+    } catch (e) {}
+  };
+
+  const buildSyncPayload = (item: NonNullable<typeof pendingSyncRef.current>) => {
+    const currentUser = userRef.current;
+    const safeActivityLabel = isSinOrAccountabilityActivity(item.activityLabel, item.activityType) ? undefined : item.activityLabel;
+    const safeActivityType = isSinOrAccountabilityActivity(item.activityLabel, item.activityType) ? undefined : item.activityType;
+    return {
+      action: 'syncLogs',
+      email: (currentUser?.email || '').toLowerCase().trim(),
+      name: currentUser?.name,
+      logs: JSON.stringify(item.logs),
+      books: JSON.stringify(item.books),
+      activityLabel: safeActivityLabel,
+      activityType: safeActivityType,
+      timestamp: new Date().toLocaleString('ar-EG'),
+      forceUpdate: item.force
+    };
+  };
+
+  const flushSyncRef = useRef<() => Promise<boolean>>(async () => false);
+  const flushSync = async (): Promise<boolean> => {
+    const item = pendingSyncRef.current;
+    if (!item) return true;
+    if (!userRef.current?.email || !syncEnabledRef.current) return false;
+    if (!navigator.onLine) { setSyncStatus('pending'); return false; }
+    if (syncInFlightRef.current) return false;
+    syncInFlightRef.current = true;
+    setSyncStatus('syncing');
+    try {
+      const res = await fetch(GOOGLE_STATS_API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(buildSyncPayload(item)),
+        keepalive: true
+      });
+      if (!res.ok) throw new Error('sync http ' + res.status);
+      const now = new Date().toISOString();
+      setLastCloudSync(now);
+      try { localStorage.setItem('last_cloud_sync_time', now); } catch (e) {}
+      if (pendingSyncRef.current && pendingSyncRef.current.seq === item.seq) {
+        pendingSyncRef.current = null;
+        markSyncPending(false);
+        setSyncStatus('idle');
+      } else {
+        // وصل نشاط أحدث أثناء الإرسال: أرسله فورًا بدل انتظار مؤقته
+        setSyncStatus('pending');
+        syncInFlightRef.current = false;
+        return flushSyncRef.current();
+      }
+      return true;
+    } catch (e) {
+      console.error('Sync failed, will retry', e);
+      markSyncPending(true);
+      setSyncStatus('error');
+      if (syncRetryRef.current) clearTimeout(syncRetryRef.current);
+      syncRetryRef.current = window.setTimeout(() => { void flushSyncRef.current(); }, 20000);
+      return false;
+    } finally {
+      syncInFlightRef.current = false;
+    }
+  };
+  flushSyncRef.current = flushSync;
+
+  const queueSync = (currentLogs: any, currentBooks: any, force = false, activityLabel?: string, activityType?: string, immediate = false) => {
+    if (!syncEnabledRef.current) return;
+    syncSeqRef.current += 1;
+    pendingSyncRef.current = { logs: currentLogs, books: currentBooks, force, activityLabel, activityType, seq: syncSeqRef.current };
+    markSyncPending(true);
+    setSyncStatus((prev) => (prev === 'syncing' ? prev : 'pending'));
+    if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
+    if (immediate) {
+      void flushSyncRef.current();
+    } else {
+      // تأجيل قصير فقط لتجميع النقرات المتتالية على العدّادات
+      syncTimeoutRef.current = window.setTimeout(() => { void flushSyncRef.current(); }, 800);
+    }
+  };
+  const queueSyncRef = useRef(queueSync);
+  queueSyncRef.current = queueSync;
 
   const syncToCloud = async (currentLogs: any, currentBooks: any, force = false, activityLabel?: string, activityType?: string) => {
-    if (!user?.email || !navigator.onLine || !isGlobalSyncEnabled) return;
-    try {
-      const email = user.email.toLowerCase().trim();
-      // حظر وتصفية أي نشاط متعلق بالذنوب أو محاسبة النفس صراحةً قبل الإرسال صوناً للستر والخصوصية
-      const safeActivityLabel = isSinOrAccountabilityActivity(activityLabel, activityType) ? undefined : activityLabel;
-      const safeActivityType = isSinOrAccountabilityActivity(activityLabel, activityType) ? undefined : activityType;
-
-      const payload = { 
-        action: 'syncLogs', 
-        email, 
-        name: user.name,
-        logs: JSON.stringify(currentLogs),
-        books: JSON.stringify(currentBooks),
-        activityLabel: safeActivityLabel,
-        activityType: safeActivityType,
-        timestamp: new Date().toLocaleString('ar-EG'),
-        forceUpdate: force
-      };
-      const res = await fetch(GOOGLE_STATS_API, { 
-        method: 'POST', 
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload) 
-      });
-      if (res.ok) {
-        const now = new Date().toISOString();
-        setLastCloudSync(now);
-        localStorage.setItem('last_cloud_sync_time', now);
-      }
-    } catch (e) { console.error("Sync failed", e); }
+    queueSync(currentLogs, currentBooks, force, activityLabel, activityType, true);
+    return flushSyncRef.current();
   };
-  syncToCloudRef.current = syncToCloud;
+
+  // تفريغ فوري عند إخفاء الصفحة أو إغلاقها، وإعادة عند عودة الاتصال أو الرجوع للتطبيق.
+  useEffect(() => {
+    const flushOnHide = () => {
+      const item = pendingSyncRef.current;
+      if (!item || !userRef.current?.email || !syncEnabledRef.current) return;
+      if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
+      // sendBeacon ينجو من إغلاق الصفحة على الهاتف، لكن له حد حجم؛
+      // إن تجاوزه الحجم نبدأ fetch عاديًا فورًا بدل انتظار المؤقت.
+      try {
+        const body = JSON.stringify(buildSyncPayload(item));
+        if (body.length < 60000 && navigator.sendBeacon) {
+          const sent = navigator.sendBeacon(GOOGLE_STATS_API, new Blob([body], { type: 'text/plain;charset=utf-8' }));
+          if (sent) {
+            // لا نعرف نتيجة beacon يقينًا: نبقي علامة الانتظار ليعاد إرسال
+            // السجلات عند الفتح التالي، لكن بلا عنوان نشاط حتى لا يتكرر في الشيت.
+            pendingSyncRef.current = { ...item, activityLabel: undefined, activityType: undefined };
+            markSyncPending(true);
+            return;
+          }
+        }
+      } catch (e) {}
+      void flushSyncRef.current();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushOnHide();
+      else if (pendingSyncRef.current || localStorage.getItem('worship_sync_pending') === '1') {
+        if (!pendingSyncRef.current) {
+          queueSyncRef.current(logsRef.current, booksRef.current, false, undefined, undefined, true);
+        } else {
+          void flushSyncRef.current();
+        }
+      }
+    };
+    const onOnline = () => {
+      if (!pendingSyncRef.current && localStorage.getItem('worship_sync_pending') === '1') {
+        queueSyncRef.current(logsRef.current, booksRef.current, false, undefined, undefined, true);
+      } else {
+        void flushSyncRef.current();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flushOnHide);
+    window.addEventListener('online', onOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flushOnHide);
+      window.removeEventListener('online', onOnline);
+    };
+  }, []);
+
+  // عند فتح التطبيق: إن بقيت مزامنة معلقة من جلسة سابقة أرسل أحدث نسخة محفوظة.
+  useEffect(() => {
+    if (!isAppReady || !user?.email || !isGlobalSyncEnabled) return;
+    if (localStorage.getItem('worship_sync_pending') === '1' && !pendingSyncRef.current) {
+      queueSyncRef.current(logsRef.current, booksRef.current, false, undefined, undefined, true);
+    }
+  }, [isAppReady, user?.email, isGlobalSyncEnabled]);
 
   const updateLog = useCallback((updated: DailyLog, activityLabel?: string, activityType?: string) => {
     // حجب أي نشاط متعلق بالذنوب أو محاسبة النفس عن النشر في السحابة
@@ -347,10 +479,7 @@ const App: React.FC = () => {
       try {
         localStorage.setItem('worship_logs', JSON.stringify(newLogs));
       } catch (e) {}
-      if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
-      syncTimeoutRef.current = window.setTimeout(() => {
-        syncToCloudRef.current?.(newLogs, booksRef.current, false, safeActivityLabel, safeActivityType);
-      }, 2000);
+      queueSyncRef.current(newLogs, booksRef.current, false, safeActivityLabel, safeActivityType);
       return newLogs;
     });
   }, []);
@@ -641,7 +770,7 @@ const App: React.FC = () => {
               </div>
               <div className="flex items-center gap-1 shrink-0"><PWAInstallButton variant="header" /><button onClick={() => setActiveTab('guide')} className={`p-2.5 rounded-full transition-all border ${activeTab === 'guide' ? 'bg-amber-400 text-emerald-900 border-white' : 'bg-white/10 text-white/70 border-white/20'}`}><Lightbulb className="w-5 h-5" /></button><button onClick={() => { setNotificationsInitialTab(sahabaUnread > 0 ? 'sahaba' : unreadUpdatesCount > 0 ? 'changelog' : 'reminders'); setActiveTab('notifications'); setHasNewNotifications(false); }} className={`p-2.5 rounded-full transition-all border relative ${activeTab === 'notifications' ? 'bg-yellow-400 text-emerald-900 border-white' : 'bg-white/10 text-white/70 border-white/20'}`} title={sahabaUnread > 0 ? `${sahabaUnread} تفاعل جديد في صحبة` : unreadUpdatesCount > 0 ? `${unreadUpdatesCount} تحديثات جديدة` : 'الإشعارات وسجل التحديثات'}><Bell className="w-5 h-5" />{(hasNewNotifications || unreadUpdatesCount > 0 || sahabaUnread > 0) && (<span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-rose-500 rounded-full border border-white animate-pulse"></span>)}</button></div>
             </div>
-            <div className="flex flex-col items-center gap-1.5"><div className="flex items-center gap-1.5 text-[11px] font-black text-white bg-white/10 px-4 py-1.5 rounded-full border border-white/10 shadow-sm backdrop-blur-sm"><Calendar className="w-3.5 h-3.5 text-yellow-400" />{hijriDate}</div></div>
+            <div className="flex flex-col items-center gap-1.5"><div className="flex items-center gap-1.5 text-[11px] font-black text-white bg-white/10 px-4 py-1.5 rounded-full border border-white/10 shadow-sm backdrop-blur-sm"><Calendar className="w-3.5 h-3.5 text-yellow-400" />{hijriDate}</div>{isGlobalSyncEnabled && (<span role="status" className="text-[10px] font-bold header-font text-emerald-100/90">{syncStatus === 'syncing' ? 'جارٍ مزامنة الأنشطة…' : syncStatus === 'pending' ? 'بانتظار مزامنة الأنشطة' : syncStatus === 'error' ? 'تعذرت المزامنة، ستُعاد تلقائيًا' : lastCloudSync ? `آخر مزامنة ${new Date(lastCloudSync).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' })}` : ''}</span>)}</div>
             <div className="mt-2 bg-white/10 backdrop-blur-xl rounded-3xl p-4 w-full flex items-center justify-between border border-white/20 shadow-2xl">
               <div className="flex items-center gap-3">
                 <div className={`p-2.5 rounded-2xl ${todayScore < 0 ? 'bg-rose-500/20 text-rose-300' : 'bg-yellow-400/20 text-yellow-400'}`}>
