@@ -355,13 +355,20 @@ const App: React.FC = () => {
     syncInFlightRef.current = true;
     setSyncStatus('syncing');
     try {
+      const body = JSON.stringify(buildSyncPayload(item));
+      // حد keepalive في المتصفح ~64KB: الحمولة تحمل كل السجلات والكتب فتتجاوزه
+      // عادة، وkeepalive معها يجعل fetch يفشل فورًا قبل الإرسال أصلًا.
+      // نفعّله فقط للحمولات الصغيرة، والكبيرة تُرسل عاديًا مع إعادة المحاولة.
       const res = await fetch(GOOGLE_STATS_API, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(buildSyncPayload(item)),
-        keepalive: true
+        body,
+        keepalive: new Blob([body]).size < 60000
       });
       if (!res.ok) throw new Error('sync http ' + res.status);
+      // Apps Script يرد 200 حتى عند الخطأ مع {error: ...} فلا نعدّها نجاحًا
+      const data = await res.json().catch(() => null);
+      if (data && data.error) throw new Error('sync script error: ' + data.error);
       const now = new Date().toISOString();
       setLastCloudSync(now);
       try { localStorage.setItem('last_cloud_sync_time', now); } catch (e) {}
@@ -712,7 +719,7 @@ const App: React.FC = () => {
       case 'library': return <BookLibrary books={books} onAddBook={handleAddBook} onDeleteBook={handleDeleteBook} onUpdateProgress={(id, pages) => { const b = books.find(x => x.id === id); if(b) handleUpdateBookProgress(b, pages); }} />;
       case 'stats': return <Statistics user={user} logs={logs} weights={weights} books={books} lastSyncTime={lastCloudSync} onManualSync={(f) => syncToCloud(logs, books, f)} />;
       case 'notes': return <Reflections log={currentLog} onUpdate={updateLog} />;
-      case 'profile': return <UserProfile user={user} weights={weights} logs={logs} isGlobalSync={isGlobalSyncEnabled} onToggleSync={setIsGlobalSyncEnabled} onUpdateUser={(updatedUser) => { setUser(updatedUser); if (updatedUser) { localStorage.setItem('worship_user', JSON.stringify(updatedUser)); } else { localStorage.removeItem('worship_user'); } }} onUpdateWeights={setWeights} installPrompt={deferredPrompt} onClearInstallPrompt={() => setDeferredPrompt(null)} onOpenReminders={() => { setNotificationsInitialTab('reminders'); setActiveTab('notifications'); }} accentColor={accentColor} onChangeAccentColor={setAccentColor} />;
+      case 'profile': return <UserProfile user={user} weights={weights} logs={logs} isGlobalSync={isGlobalSyncEnabled} onToggleSync={setIsGlobalSyncEnabled} syncStatus={syncStatus} lastCloudSync={lastCloudSync} onUpdateUser={(updatedUser) => { setUser(updatedUser); if (updatedUser) { localStorage.setItem('worship_user', JSON.stringify(updatedUser)); } else { localStorage.removeItem('worship_user'); } }} onUpdateWeights={setWeights} installPrompt={deferredPrompt} onClearInstallPrompt={() => setDeferredPrompt(null)} onOpenReminders={() => { setNotificationsInitialTab('reminders'); setActiveTab('notifications'); }} accentColor={accentColor} onChangeAccentColor={setAccentColor} />;
       case 'history': return <WorshipHistory logs={logs} weights={weights} />;
       case 'guide': return <WorshipGuide />;
       case 'contact': return <ContactUs />;
@@ -770,7 +777,7 @@ const App: React.FC = () => {
               </div>
               <div className="flex items-center gap-1 shrink-0"><PWAInstallButton variant="header" /><button onClick={() => setActiveTab('guide')} className={`p-2.5 rounded-full transition-all border ${activeTab === 'guide' ? 'bg-amber-400 text-emerald-900 border-white' : 'bg-white/10 text-white/70 border-white/20'}`}><Lightbulb className="w-5 h-5" /></button><button onClick={() => { setNotificationsInitialTab(sahabaUnread > 0 ? 'sahaba' : unreadUpdatesCount > 0 ? 'changelog' : 'reminders'); setActiveTab('notifications'); setHasNewNotifications(false); }} className={`p-2.5 rounded-full transition-all border relative ${activeTab === 'notifications' ? 'bg-yellow-400 text-emerald-900 border-white' : 'bg-white/10 text-white/70 border-white/20'}`} title={sahabaUnread > 0 ? `${sahabaUnread} تفاعل جديد في صحبة` : unreadUpdatesCount > 0 ? `${unreadUpdatesCount} تحديثات جديدة` : 'الإشعارات وسجل التحديثات'}><Bell className="w-5 h-5" />{(hasNewNotifications || unreadUpdatesCount > 0 || sahabaUnread > 0) && (<span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-rose-500 rounded-full border border-white animate-pulse"></span>)}</button></div>
             </div>
-            <div className="flex flex-col items-center gap-1.5"><div className="flex items-center gap-1.5 text-[11px] font-black text-white bg-white/10 px-4 py-1.5 rounded-full border border-white/10 shadow-sm backdrop-blur-sm"><Calendar className="w-3.5 h-3.5 text-yellow-400" />{hijriDate}</div>{isGlobalSyncEnabled && (<span role="status" className="text-[10px] font-bold header-font text-emerald-100/90">{syncStatus === 'syncing' ? 'جارٍ مزامنة الأنشطة…' : syncStatus === 'pending' ? 'بانتظار مزامنة الأنشطة' : syncStatus === 'error' ? 'تعذرت المزامنة، ستُعاد تلقائيًا' : lastCloudSync ? `آخر مزامنة ${new Date(lastCloudSync).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' })}` : ''}</span>)}</div>
+            <div className="flex flex-col items-center gap-1.5"><div className="flex items-center gap-1.5 text-[11px] font-black text-white bg-white/10 px-4 py-1.5 rounded-full border border-white/10 shadow-sm backdrop-blur-sm"><Calendar className="w-3.5 h-3.5 text-yellow-400" />{hijriDate}</div></div>
             <div className="mt-2 bg-white/10 backdrop-blur-xl rounded-3xl p-4 w-full flex items-center justify-between border border-white/20 shadow-2xl">
               <div className="flex items-center gap-3">
                 <div className={`p-2.5 rounded-2xl ${todayScore < 0 ? 'bg-rose-500/20 text-rose-300' : 'bg-yellow-400/20 text-yellow-400'}`}>

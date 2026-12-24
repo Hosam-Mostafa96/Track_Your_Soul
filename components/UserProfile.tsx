@@ -34,6 +34,8 @@ interface UserProfileProps {
   weights: AppWeights;
   isGlobalSync: boolean;
   onToggleSync: (enabled: boolean) => void;
+  syncStatus?: 'idle' | 'pending' | 'syncing' | 'error';
+  lastCloudSync?: string | null;
   onUpdateUser: (user: UserType | null) => void;
   onUpdateWeights: (weights: AppWeights) => void;
   installPrompt?: any;
@@ -48,7 +50,9 @@ const UserProfile: React.FC<UserProfileProps> = ({
   user, 
   weights, 
   isGlobalSync, 
-  onToggleSync, 
+  onToggleSync,
+  syncStatus,
+  lastCloudSync, 
   onUpdateUser, 
   onUpdateWeights, 
   logs = {},
@@ -504,6 +508,11 @@ const UserProfile: React.FC<UserProfileProps> = ({
             <div>
               <h3 className="font-bold text-slate-800 header-font">المزامنة مع المحراب العالمي</h3>
               <p className="text-[10px] text-slate-400 font-bold header-font">مشاركة التنافس مع أمة الإسلام</p>
+              {isGlobalSync && (
+                <p role="status" className={`text-[10px] font-bold header-font mt-1 ${syncStatus === 'error' ? 'text-rose-500' : 'text-emerald-600'}`}>
+                  {syncStatus === 'syncing' ? 'جارٍ مزامنة الأنشطة…' : syncStatus === 'pending' ? 'بانتظار مزامنة الأنشطة' : syncStatus === 'error' ? 'تعذرت المزامنة، ستُعاد تلقائيًا' : lastCloudSync ? `آخر مزامنة ${new Date(lastCloudSync).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' })}` : ''}
+                </p>
+              )}
             </div>
           </div>
           <button 
