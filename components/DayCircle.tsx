@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, ChevronUp, GripVertical, Moon, Pencil, Plus, Sun, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Clock, GripVertical, Moon, Pencil, Plus, RotateCcw, Sun, X } from 'lucide-react';
 import { AppWeights, DailyLog, PrayerName } from '../types';
 import { SURROUNDING_SUNNAH_LIST } from '../constants';
 import { getPrayerTimesForDate, getUserLocationAndMethod } from '../utils/prayerTimes';
@@ -14,6 +14,10 @@ export interface DayStation {
   done: boolean;
   targetId: string;
   prayer?: PrayerName;
+  /** الوقت الافتراضي قبل أي تعديل يدوي */
+  defaultHour?: number;
+  /** هل حدّد المستخدم وقت هذه المحطة بنفسه؟ */
+  customTime?: boolean;
 }
 
 interface DayCircleProps {
@@ -26,6 +30,7 @@ interface DayCircleProps {
 }
 
 const STORAGE_KEY = 'awrad_day_stations_v1';
+const TIMES_STORAGE_KEY = 'awrad_day_station_times_v1';
 
 const DEFAULT_STATION_IDS = [
   'prayer-fajr',
@@ -65,6 +70,24 @@ const DEFAULT_DHIKRS = [
   { id: 'baqiyat', label: 'الباقيات الصالحات' },
   { id: 'istighfar', label: 'الاستغفار' },
 ];
+
+/** تحويل الساعة العشرية إلى قيمة منتقي الوقت HH:MM */
+function hourToTimeValue(hour: number): string {
+  const h = ((hour % 24) + 24) % 24;
+  const hh = Math.floor(h);
+  const mm = Math.round((h - hh) * 60) % 60;
+  return `${hh.toString().padStart(2, '0')}:${mm.toString().padStart(2, '0')}`;
+}
+
+/** تحويل قيمة منتقي الوقت HH:MM إلى ساعة عشرية، أو null إن كانت غير صالحة */
+function timeValueToHour(value: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(value);
+  if (!m) return null;
+  const hh = Number(m[1]);
+  const mm = Number(m[2]);
+  if (hh > 23 || mm > 59) return null;
+  return hh + mm / 60;
+}
 
 function formatHour(hour: number): string {
   const h = ((hour % 24) + 24) % 24;
@@ -108,6 +131,21 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
     } catch { /* الافتراضي */ }
     return DEFAULT_STATION_IDS;
   });
+  // أوقات معدّلة يدويًا لكل محطة (HH:MM)، تُحفظ محليًا بجانب اختيار المحطات
+  const [customTimes, setCustomTimes] = useState<Record<string, string>>(() => {
+    try {
+      const raw = localStorage.getItem(TIMES_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const clean: Record<string, string> = {};
+        Object.entries(parsed).forEach(([id, value]) => {
+          if (typeof value === 'string' && timeValueToHour(value) !== null) clean[id] = value;
+        });
+        return clean;
+      }
+    } catch { /* لا أوقات معدّلة */ }
+    return {};
+  });
   const [editing, setEditing] = useState(false);
   const [celebration, setCelebration] = useState<string | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -121,6 +159,10 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(selectedIds)); } catch { /* تجاهل */ }
   }, [selectedIds]);
+
+  useEffect(() => {
+    try { localStorage.setItem(TIMES_STORAGE_KEY, JSON.stringify(customTimes)); } catch { /* تجاهل */ }
+  }, [customTimes]);
 
   const catalog = useMemo<DayStation[]>(() => {
     const { lat, lng, tzOffset, isEgyptianMethod } = getUserLocationAndMethod();
@@ -198,9 +240,14 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
   }, [log, weights, currentDate, customDhikrs, myDuas]);
 
   const byId = useMemo(() => new Map(catalog.map((s) => [s.id, s])), [catalog]);
+  // المحطات المختارة بوقتها الفعلي: المعدّل يدويًا إن وُجد، وإلا المعتاد/مواقيت الصلاة
   const stations = useMemo(
-    () => selectedIds.map((id) => byId.get(id)).filter(Boolean) as DayStation[],
-    [selectedIds, byId],
+    () => (selectedIds.map((id) => byId.get(id)).filter(Boolean) as DayStation[]).map((s) => {
+      const custom = customTimes[s.id] ? timeValueToHour(customTimes[s.id]) : null;
+      const hour = custom !== null ? custom : s.hour;
+      return { ...s, hour, timeLabel: formatHour(hour), defaultHour: s.hour, customTime: custom !== null };
+    }),
+    [selectedIds, byId, customTimes],
   );
 
   const doneCount = stations.filter((s) => s.done).length;
@@ -237,8 +284,39 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
     prevDoneRef.current = current;
   }, [stations]);
 
+  // الساعة الفعلية لأي محطة في الكتالوج مع مراعاة وقتها المعدّل
+  const effectiveHour = (id: string, times: Record<string, string> = customTimes) => {
+    const custom = times[id] ? timeValueToHour(times[id]) : null;
+    return custom !== null ? custom : (byId.get(id)?.hour ?? 12);
+  };
+
+  // ترتيب المحطات المختارة زمنيًا بحسب أوقاتها الفعلية (اليوم يبدأ من الفجر)
+  const sortByTime = (ids: string[], times: Record<string, string> = customTimes) =>
+    [...ids].sort((a, b) => hourToAngle(effectiveHour(a, times)) - hourToAngle(effectiveHour(b, times)));
+
   const toggleStation = (id: string) => {
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : sortByTime([...prev, id])));
+  };
+
+  // تحديد وقت محطة: يحرّك موضعها على القوس ويعيد ترتيب الشبكة والقائمة زمنيًا
+  const setStationTime = (id: string, value: string) => {
+    if (timeValueToHour(value) === null) return;
+    const nextTimes = { ...customTimes, [id]: value };
+    setCustomTimes(nextTimes);
+    setSelectedIds((prev) => sortByTime(prev, nextTimes));
+  };
+
+  // إعادة وقت محطة واحدة للمعتاد/مواقيت الصلاة
+  const resetStationTime = (id: string) => {
+    const nextTimes = { ...customTimes };
+    delete nextTimes[id];
+    setCustomTimes(nextTimes);
+    setSelectedIds((prev) => sortByTime(prev, nextTimes));
+  };
+
+  const resetAll = () => {
+    setCustomTimes({});
+    setSelectedIds(sortByTime(DEFAULT_STATION_IDS, {}));
   };
 
   const moveStation = (id: string, dir: -1 | 1) => {
@@ -443,7 +521,7 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
               key={s.id}
               type="button"
               onClick={() => onOpenStation(s)}
-              className={`flex items-center justify-center gap-1 px-1.5 py-3 rounded-2xl border text-[11px] leading-snug font-black header-font transition-all active:scale-95 ${
+              className={`flex flex-col items-center justify-center gap-0.5 px-1.5 py-2.5 rounded-2xl border text-[11px] leading-snug font-black header-font transition-all active:scale-95 ${
                 s.done
                   ? 'bg-emerald-100/80 border-emerald-100 text-emerald-800'
                   : isCurrent
@@ -451,10 +529,13 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
                     : 'bg-white/80 border-slate-100 text-slate-500'
               }`}
             >
-              {s.done ? <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={3.5} />
-                : isCurrent ? <Sun className="w-3.5 h-3.5 shrink-0" />
-                : <span className="w-2 h-2 rounded-full border-2 border-slate-300 shrink-0" />}
-              <span>{s.label}</span>
+              <span className="flex items-center justify-center gap-1">
+                {s.done ? <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={3.5} />
+                  : isCurrent ? <Sun className="w-3.5 h-3.5 shrink-0" />
+                  : <span className="w-2 h-2 rounded-full border-2 border-slate-300 shrink-0" />}
+                <span>{s.label}</span>
+              </span>
+              <span className="text-[9px] font-bold opacity-70 tabular-nums">{s.timeLabel}</span>
             </button>
           );
         })}
@@ -470,11 +551,11 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
         <div className="mt-5 bg-white rounded-3xl border border-slate-100 p-4 shadow-sm animate-in slide-in-from-top-2 duration-200">
           <div className="flex items-center justify-between mb-1">
             <h4 className="font-black text-slate-800 header-font">مدارجي بالترتيب</h4>
-            <button type="button" onClick={() => setSelectedIds(DEFAULT_STATION_IDS)} className="text-[11px] font-black text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-2.5 py-1">
+            <button type="button" onClick={resetAll} className="text-[11px] font-black text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-2.5 py-1">
               إعادة الافتراضي
             </button>
           </div>
-          <p className="text-[11px] font-bold text-slate-400 mb-3">اسحب أي مدرج من مقبضه أو حرّكه بالأسهم، واضغط × لإزالته من الدائرة.</p>
+          <p className="text-[11px] font-bold text-slate-400 mb-3">حدّد وقت كل مدرج فيتظبط موضعه على القوس وترتيبه، أو اسحبه من مقبضه وحرّكه بالأسهم، واضغط × لإزالته.</p>
           <ul className="space-y-1.5">
             {stations.map((s, idx) => (
               <li
@@ -483,17 +564,40 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
                 onDragStart={() => setDragId(s.id)}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={() => dropOn(s.id)}
-                className={`flex items-center gap-2 p-2.5 rounded-2xl border ${dragId === s.id ? 'border-emerald-300 bg-emerald-50 opacity-70' : 'border-slate-100 bg-slate-50'}`}
+                className={`p-2.5 rounded-2xl border ${dragId === s.id ? 'border-emerald-300 bg-emerald-50 opacity-70' : 'border-slate-100 bg-slate-50'}`}
               >
-                <GripVertical className="w-4 h-4 text-slate-300 shrink-0 cursor-grab" />
-                <span className="w-6 h-6 shrink-0 rounded-full bg-emerald-700 text-white text-[11px] font-black flex items-center justify-center tabular-nums">{idx + 1}</span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-xs font-black text-slate-700 header-font leading-snug">{s.label}</span>
-                  <span className="block text-[10px] font-bold text-slate-400">{s.group} · {s.timeLabel}</span>
-                </span>
-                <button type="button" onClick={() => moveStation(s.id, -1)} disabled={idx === 0} className="p-1.5 bg-white border border-slate-200 rounded-lg disabled:opacity-30" aria-label="تقديم"><ChevronUp className="w-3.5 h-3.5 text-slate-500" /></button>
-                <button type="button" onClick={() => moveStation(s.id, 1)} disabled={idx === stations.length - 1} className="p-1.5 bg-white border border-slate-200 rounded-lg disabled:opacity-30" aria-label="تأخير"><ChevronDown className="w-3.5 h-3.5 text-slate-500" /></button>
-                <button type="button" onClick={() => toggleStation(s.id)} className="p-1.5 bg-white border border-rose-100 rounded-lg text-rose-400" aria-label="إزالة من الدائرة"><X className="w-3.5 h-3.5" /></button>
+                <div className="flex items-center gap-2">
+                  <GripVertical className="w-4 h-4 text-slate-300 shrink-0 cursor-grab" />
+                  <span className="w-6 h-6 shrink-0 rounded-full bg-emerald-700 text-white text-[11px] font-black flex items-center justify-center tabular-nums">{idx + 1}</span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-xs font-black text-slate-700 header-font leading-snug">{s.label}</span>
+                    <span className="block text-[10px] font-bold text-slate-400">{s.group} · {s.timeLabel}{s.customTime ? ' · وقت محدد' : ''}</span>
+                  </span>
+                  <button type="button" onClick={() => moveStation(s.id, -1)} disabled={idx === 0} className="p-1.5 bg-white border border-slate-200 rounded-lg disabled:opacity-30" aria-label="تقديم"><ChevronUp className="w-3.5 h-3.5 text-slate-500" /></button>
+                  <button type="button" onClick={() => moveStation(s.id, 1)} disabled={idx === stations.length - 1} className="p-1.5 bg-white border border-slate-200 rounded-lg disabled:opacity-30" aria-label="تأخير"><ChevronDown className="w-3.5 h-3.5 text-slate-500" /></button>
+                  <button type="button" onClick={() => toggleStation(s.id)} className="p-1.5 bg-white border border-rose-100 rounded-lg text-rose-400" aria-label="إزالة"><X className="w-3.5 h-3.5" /></button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 mt-2 pr-8">
+                  <Clock className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                  <label className="text-[11px] font-black text-slate-500 header-font whitespace-nowrap" htmlFor={`station-time-${s.id}`}>وقتها</label>
+                  <input
+                    id={`station-time-${s.id}`}
+                    type="time"
+                    dir="ltr"
+                    value={hourToTimeValue(s.hour)}
+                    onChange={(e) => setStationTime(s.id, e.target.value)}
+                    className="bg-white border border-emerald-200 rounded-lg px-2 py-1 text-xs font-black text-emerald-900 tabular-nums outline-none focus:border-emerald-500"
+                    aria-label={`وقت ${s.label}`}
+                  />
+                  {s.customTime ? (
+                    <button type="button" onClick={() => resetStationTime(s.id)} className="flex items-center gap-1 text-[10px] font-black text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 whitespace-nowrap">
+                      <RotateCcw className="w-3 h-3" />
+                      الافتراضي {formatHour(s.defaultHour ?? s.hour)}
+                    </button>
+                  ) : (
+                    <span className="text-[10px] font-bold text-slate-400 whitespace-nowrap">الوقت المعتاد</span>
+                  )}
+                </div>
               </li>
             ))}
           </ul>
