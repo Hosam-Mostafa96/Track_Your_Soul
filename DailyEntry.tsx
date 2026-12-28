@@ -283,7 +283,7 @@ const DailyEntry: React.FC<DailyEntryProps> = ({ log, onUpdate, weights, onUpdat
         <button onClick={() => onDateChange(format(addDays(new Date(currentDate.replace(/-/g, '/')), 1), 'yyyy-MM-dd'))} disabled={currentDate === getIslamicDateString()} className="p-2 rounded-xl text-slate-400 disabled:opacity-20" title="لا يمكن تسجيل عبادات ليوم قادم لم يحن موعده الشرعي"><ChevronLeft className="w-5 h-5" /></button>
       </div>
 
-      {/* طريق اليوم: دائرة اليوم الكاملة */}
+      {/* مدارج اليوم: دائرة اليوم الكاملة */}
       <DayCircle
         log={log}
         weights={weights}

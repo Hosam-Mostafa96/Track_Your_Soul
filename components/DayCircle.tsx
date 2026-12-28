@@ -293,7 +293,7 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
       {/* العنوان وشريط التقدم */}
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-black text-emerald-900 header-font">طريق اليوم</h2>
+          <h2 className="text-2xl font-black text-emerald-900 header-font">مدارج اليوم</h2>
           <p className="text-xs font-bold text-slate-500 mt-0.5">{dateLabel} · دائرة يومك: نهار وليل</p>
         </div>
         <button
@@ -308,7 +308,7 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
 
       <div className="flex items-center gap-3 mt-4">
         <span className="text-sm font-black text-emerald-900 header-font whitespace-nowrap">
-          أنجزت {doneCount} من {stations.length} محطة
+          أنجزت {doneCount} من {stations.length} مدرجًا
         </span>
         <div className="flex-1 h-2.5 rounded-full bg-emerald-900/10 overflow-hidden" dir="ltr">
           <div className="h-full rounded-full bg-emerald-700 transition-all duration-700" style={{ width: `${percent}%` }} />
@@ -425,7 +425,7 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
       )}
 
       {/* شبكة المحطات */}
-      <h3 className="text-lg font-black text-emerald-900 header-font mt-5 mb-2.5">محطات يومك كلها</h3>
+      <h3 className="text-lg font-black text-emerald-900 header-font mt-5 mb-2.5">مدارج يومك كلها</h3>
       <div className="grid grid-cols-3 gap-2">
         {stations.map((s) => {
           const isCurrent = currentStation?.id === s.id && !s.done;
@@ -452,7 +452,7 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
       </div>
       {stations.length === 0 && (
         <p className="text-center text-xs font-bold text-slate-500 py-4">
-          لا محطات بعد — اضغط «عدّل الترتيب» وأضف عباداتك إلى الدائرة.
+          لا مدارج بعد — اضغط «عدّل الترتيب» وأضف عباداتك إلى الدائرة.
         </p>
       )}
 
@@ -460,12 +460,12 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
       {editing && (
         <div className="mt-5 bg-white rounded-3xl border border-slate-100 p-4 shadow-sm animate-in slide-in-from-top-2 duration-200">
           <div className="flex items-center justify-between mb-1">
-            <h4 className="font-black text-slate-800 header-font">محطاتي بالترتيب</h4>
+            <h4 className="font-black text-slate-800 header-font">مدارجي بالترتيب</h4>
             <button type="button" onClick={() => setSelectedIds(DEFAULT_STATION_IDS)} className="text-[11px] font-black text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-lg px-2.5 py-1">
               إعادة الافتراضي
             </button>
           </div>
-          <p className="text-[11px] font-bold text-slate-400 mb-3">اسحب أي محطة من مقبضها أو حرّكها بالأسهم، واضغط × لإزالتها من الدائرة.</p>
+          <p className="text-[11px] font-bold text-slate-400 mb-3">اسحب أي مدرج من مقبضه أو حرّكه بالأسهم، واضغط × لإزالته من الدائرة.</p>
           <ul className="space-y-1.5">
             {stations.map((s, idx) => (
               <li
@@ -490,7 +490,7 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
           </ul>
 
           <h4 className="font-black text-slate-800 header-font mt-5 mb-1">أضف من عبادات التسجيل</h4>
-          <p className="text-[11px] font-bold text-slate-400 mb-3">كل عبادات صفحة التسجيل متاحة كمحطات — اضغط أي عبادة لإضافتها أو إزالتها.</p>
+          <p className="text-[11px] font-bold text-slate-400 mb-3">كل عبادات صفحة التسجيل متاحة كمدارج — اضغط أي عبادة لإضافتها أو إزالتها.</p>
           {groups.map(([group, items]) => (
             <div key={group} className="mb-3">
               <div className="text-[11px] font-black text-slate-400 header-font mb-1.5">{group}</div>
