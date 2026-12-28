@@ -96,7 +96,7 @@ const STARS = Array.from({ length: 70 }, (_, i) => {
   const y = ((i * 53.3) % 100) / 100;
   const dx = x - 0.5;
   const dy = y - 0.5;
-  return { x, y, r: 0.6 + ((i * 7) % 10) / 8, inside: dx * dx + dy * dy < 0.23 && y > 0.52 };
+  return { x, y, r: 0.6 + ((i * 7) % 10) / 8, inside: true };
 }).filter((s) => s.inside);
 
 const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, customDhikrs, myDuas, onOpenStation }) => {
@@ -289,17 +289,22 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
 
   const isNight = (hour: number) => {
     const h = ((hour % 24) + 24) % 24;
-    return h > bounds.maghrib + 0.01 || h < bounds.fajr - 0.6;
+    return h >= bounds.maghrib - 0.01 || h < bounds.fajr - 0.6;
   };
-  const dayStations = stations.filter((s) => !isNight(s.hour));
-  const nightStations = stations.filter((s) => isNight(s.hour));
+  // القوس يقلب ليلًا بعد المغرب حتى الفجر، بمدارج الليل عليه
+  const nightMode = isNight(nowHour);
+  const arcStations = stations.filter((s) => isNight(s.hour) === nightMode);
+  const arcStart = nightMode ? bounds.maghrib : bounds.fajr;
+  const arcEnd = nightMode ? bounds.fajr + 24 : bounds.maghrib;
 
-  // موضع محطة النهار على القوس: الفجر يمينًا عند الشروق، المغرب يسارًا عند الغروب
+  // موضع المحطة على القوس: البداية يمينًا والنهاية يسارًا
   const arcPos = (hour: number, lift: number) => {
-    const span = Math.max(bounds.maghrib - bounds.fajr, 1);
-    const frac = Math.min(Math.max((hour - bounds.fajr) / span, 0), 1);
+    let h = ((hour % 24) + 24) % 24;
+    if (nightMode && h < bounds.fajr) h += 24;
+    const span = Math.max(arcEnd - arcStart, 1);
+    const frac = Math.min(Math.max((h - arcStart) / span, 0), 1);
     const angle = (8 + frac * 164) * (Math.PI / 180);
-    const rx = 41 - lift;
+    const rx = 37 - lift;
     const ry = 66 - lift * 1.4;
     return {
       left: `${50 + rx * Math.cos(angle)}%`,
@@ -324,7 +329,7 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-2xl font-black text-emerald-900 header-font">مدارج اليوم</h2>
-          <p className="text-[11px] font-bold text-slate-500 mt-0.5 whitespace-nowrap">{dateLabel} · قوس يومك</p>
+          <p className="text-[11px] font-bold text-slate-500 mt-0.5 whitespace-nowrap">{dateLabel} · {nightMode ? 'قوس ليلك' : 'قوس يومك'}</p>
         </div>
         <button
           type="button"
@@ -347,7 +352,7 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
       </div>
 
       {/* قوس الشمس */}
-      <div className="relative mx-auto mt-1 w-full max-w-[440px] aspect-[440/310] rounded-3xl overflow-hidden" style={{ background: 'linear-gradient(180deg,#fff7e0 0%,#fdeed3 55%,#fbe3c2 100%)' }}>
+      <div className="relative mx-auto mt-1 w-full max-w-[440px] aspect-[440/310] rounded-3xl overflow-hidden" style={{ background: nightMode ? 'linear-gradient(180deg,#131c4a 0%,#1d2a5e 60%,#2a3568 100%)' : 'linear-gradient(180deg,#fff7e0 0%,#fdeed3 55%,#fbe3c2 100%)' }}>
         <svg viewBox="0 0 440 310" className="absolute inset-0 w-full h-full" aria-hidden="true" preserveAspectRatio="none">
           <defs>
             <linearGradient id="awrad-arc-line" x1="1" y1="0" x2="0" y2="0">
@@ -356,20 +361,23 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
             </linearGradient>
           </defs>
           <path d="M 42 267 A 178 205 0 0 1 398 267" fill="none" stroke="url(#awrad-arc-line)" strokeWidth="3.5" strokeDasharray="1 8" strokeLinecap="round" opacity="0.85" />
-          <path d="M0 310 L0 282 Q110 252 220 276 T440 272 L440 310 Z" fill="#7fae7a" opacity="0.55" />
-          <path d="M0 310 L0 294 Q130 268 250 290 T440 288 L440 310 Z" fill="#4c7a52" opacity="0.8" />
+          {nightMode && STARS.map((st, i) => (
+            <circle key={i} cx={st.x * 440} cy={st.y * 240} r={st.r} fill="#fde68a" opacity={0.35 + (i % 5) * 0.13} />
+          ))}
+          <path d="M0 310 L0 282 Q110 252 220 276 T440 272 L440 310 Z" fill={nightMode ? '#233026' : '#7fae7a'} opacity="0.55" />
+          <path d="M0 310 L0 294 Q130 268 250 290 T440 288 L440 310 Z" fill={nightMode ? '#16241a' : '#4c7a52'} opacity="0.8" />
         </svg>
-        <span className="absolute bottom-2 right-3 z-10 text-[10px] font-black header-font text-emerald-950/80">🌅 الشروق</span>
-        <span className="absolute bottom-2 left-3 z-10 text-[10px] font-black header-font text-emerald-950/80">الغروب 🌇</span>
+        <span className={`absolute bottom-2 right-3 z-10 text-[10px] font-black header-font ${nightMode ? 'text-indigo-100/90' : 'text-emerald-950/80'}`}>{nightMode ? '🌇 المغرب' : '🌅 الشروق'}</span>
+        <span className={`absolute bottom-2 left-3 z-10 text-[10px] font-black header-font ${nightMode ? 'text-indigo-100/90' : 'text-emerald-950/80'}`}>{nightMode ? 'الفجر 🌅' : 'الغروب 🌇'}</span>
 
-        {dayStations.map((s, idx) => {
-          const sorted = [...dayStations].sort((a, b) => a.hour - b.hour);
+        {arcStations.map((s, idx) => {
+          const sorted = [...arcStations].sort((a, b) => arcPos(a.hour, 0).frac - arcPos(b.hour, 0).frac);
           const rank = sorted.findIndex((x) => x.id === s.id);
           const prev = sorted[rank - 1];
-          const lift = prev && s.hour - prev.hour < 0.9 && rank % 2 === 1 ? 7 : 0;
+          const lift = prev && Math.abs(arcPos(s.hour, 0).frac - arcPos(prev.hour, 0).frac) < 0.09 && rank % 2 === 1 ? 7 : 0;
           const pos = arcPos(s.hour, lift);
           const isCurrent = currentStation?.id === s.id && !s.done;
-          const labelShift = pos.cos * 18;
+          const labelShift = pos.cos * 12;
           return (
             <button
               key={s.id}
@@ -380,8 +388,8 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
               style={{ left: pos.left, top: pos.top }}
             >
               <span className="flex flex-col items-center leading-tight" style={{ transform: `translateX(${labelShift}px)` }}>
-                <span className={`text-[11px] font-black header-font whitespace-nowrap ${s.done || isCurrent ? 'text-emerald-950' : 'text-slate-600'}`}>{s.short}</span>
-                <span className="text-[9px] font-bold text-slate-500 tabular-nums whitespace-nowrap">{s.timeLabel}</span>
+                <span className={`text-[11px] font-black header-font whitespace-nowrap ${nightMode ? 'text-indigo-50' : s.done || isCurrent ? 'text-emerald-950' : 'text-slate-600'}`}>{s.short}</span>
+                <span className={`text-[9px] font-bold tabular-nums whitespace-nowrap ${nightMode ? 'text-indigo-200' : 'text-slate-500'}`}>{s.timeLabel}</span>
               </span>
               <span className={`mt-0.5 flex items-center justify-center rounded-full border-2 shadow ${
                 s.done
@@ -391,55 +399,22 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
                     : 'w-8 h-8 bg-white/90 border-dashed border-slate-300 text-slate-400'
               }`}>
                 {s.done ? <Check className="w-4.5 h-4.5" strokeWidth={3.5} />
-                  : isCurrent ? <Sun className="w-7 h-7" />
+                  : isCurrent ? (nightMode ? <Moon className="w-7 h-7" /> : <Sun className="w-7 h-7" />)
                   : <span className="w-1.5 h-1.5 rounded-full bg-slate-300" />}
               </span>
             </button>
           );
         })}
-        {dayStations.length === 0 && (
-          <p className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-xs font-bold text-slate-500">لا مدارج نهارية بعد</p>
+        {arcStations.length === 0 && (
+          <p className={`absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-xs font-bold ${nightMode ? 'text-indigo-200' : 'text-slate-500'}`}>{nightMode ? 'لا مدارج ليلية بعد' : 'لا مدارج نهارية بعد'}</p>
         )}
       </div>
-
-      {/* الشريط الليلي */}
-      {nightStations.length > 0 && (
-        <div className="mt-3 rounded-3xl p-3 flex items-center gap-2.5" style={{ background: 'linear-gradient(135deg,#1d2a5e,#141d45)' }}>
-          <span className="flex items-center gap-1 text-indigo-100 text-xs font-black header-font whitespace-nowrap shrink-0">
-            <Moon className="w-4 h-4 text-amber-300" /> الليل
-          </span>
-          <div className="flex flex-wrap gap-2 flex-1">
-            {nightStations.map((s) => {
-              const isCurrent = currentStation?.id === s.id && !s.done;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => onOpenStation(s)}
-                  title={`${s.label} · ${s.timeLabel}`}
-                  className={`flex-1 min-w-[104px] rounded-2xl border px-3 py-2.5 text-right active:scale-95 transition-transform ${
-                    s.done ? 'bg-emerald-500/20 border-emerald-300/40' : isCurrent ? 'bg-amber-400/25 border-amber-300/70' : 'bg-white/10 border-white/15'
-                  }`}
-                >
-                  <span className="flex items-center gap-1.5 text-[12px] font-black header-font text-white leading-snug">
-                    {s.done ? <Check className="w-3.5 h-3.5 text-emerald-300 shrink-0" strokeWidth={3.5} />
-                      : isCurrent ? <Sun className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                      : <Moon className="w-3.5 h-3.5 text-indigo-200 shrink-0" />}
-                    {s.label}
-                  </span>
-                  <span className="block text-[10px] font-bold text-indigo-200 tabular-nums mt-0.5">{s.timeLabel}{isCurrent ? ' · وقتها الآن' : ''}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
 
       {/* بطاقة المحطة الحالية */}
       {currentStation && (
         <div className="mt-1 bg-white rounded-3xl border-2 border-amber-200 p-3.5 flex items-center gap-3 shadow-sm">
           <div className="w-14 h-14 shrink-0 rounded-2xl bg-gradient-to-br from-amber-300 to-orange-500 flex items-center justify-center text-white shadow-md">
-            {currentStation.done ? <Check className="w-7 h-7" strokeWidth={3} /> : <Sun className="w-7 h-7" />}
+            {currentStation.done ? <Check className="w-7 h-7" strokeWidth={3} /> : nightMode ? <Moon className="w-7 h-7" /> : <Sun className="w-7 h-7" />}
           </div>
           <div className="flex-1 min-w-0">
             <div className="text-base font-black text-slate-800 header-font leading-snug">{currentStation.label}</div>
