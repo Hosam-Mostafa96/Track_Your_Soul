@@ -28,6 +28,8 @@ import {
 } from 'lucide-react';
 import { DailyLog, AthkarReflectionEntry } from '../types';
 import { HisnAlMuslimSection } from './HisnAlMuslimSection';
+import VoiceTasbihSheet from './VoiceTasbihSheet';
+import { Mic } from 'lucide-react';
 import { getPrayerTimesForDate, getUserLocationAndMethod } from '../utils/prayerTimes';
 
 export interface AthkarItem {
@@ -103,7 +105,7 @@ export const MORNING_ATHKAR: AthkarItem[] = [
   {
     id: 'm_4',
     section: '١. الحفظ والحماية من الشرور',
-    text: 'اللهم فاطر السموات والأرض، عالم الغيب والشهادة، رب كل شيء ومليكه، أشهد أن لا إله إلا أنت، أعوذ بك من شر نفسي وشر الشيطان وشركه، وأن نقترف سوءا على أنفسنا أو نجره إلى مسلم.',
+    text: 'اللهم فاطر السموات والأرض، عالم الغيب والشهادة، رب كل شيء ومليكه، أشهد أن لا إله إلا أنت، أعوذ بك من شر نفسي وشر الشيطان وشركه، وأن أقترف على نفسي سوءًا أو أجرّه إلى مسلم.',
     count: 1,
     virtue: 'قال أبو بكر الصديق رضي الله عنه: يا رسول الله، مرني بكلمات أقولهن إذا أصبحت وإذا أمسيت. قال: «قلها إذا أصبحت وإذا أمسيت وإذا أخذت مضجعك» (بلا عدد).'
   },
@@ -293,7 +295,7 @@ export const EVENING_ATHKAR: AthkarItem[] = [
   {
     id: 'e_5',
     section: '١. الحفظ والحماية من الشرور',
-    text: 'اللهم فاطر السموات والأرض، عالم الغيب والشهادة، رب كل شيء ومليكه، أشهد أن لا إله إلا أنت، أعوذ بك من شر نفسي وشر الشيطان وشركه، وأن نقترف سوءا على أنفسنا أو نجره إلى مسلم.',
+    text: 'اللهم فاطر السموات والأرض، عالم الغيب والشهادة، رب كل شيء ومليكه، أشهد أن لا إله إلا أنت، أعوذ بك من شر نفسي وشر الشيطان وشركه، وأن أقترف على نفسي سوءًا أو أجرّه إلى مسلم.',
     count: 1,
     virtue: 'قال أبو بكر الصديق رضي الله عنه: يا رسول الله، مرني بكلمات أقولهن إذا أصبحت وإذا أمسيت. قال: «قلها إذا أصبحت وإذا أمسيت وإذا أخذت مضجعك» (بلا عدد).'
   },
@@ -550,6 +552,7 @@ const AthkarRead: React.FC<AthkarReadProps> = ({ log, onUpdateLog }) => {
   const [reflectionInputs, setReflectionInputs] = useState<Record<string, string>>({});
   const [historyOpenId, setHistoryOpenId] = useState<string | null>(null);
   const [showAllNotebookModal, setShowAllNotebookModal] = useState<boolean>(false);
+  const [tasbihItem, setTasbihItem] = useState<AthkarItem | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [notebookFilter, setNotebookFilter] = useState<'all' | 'morning' | 'evening' | 'sleep' | 'travel'>('all');
   const [notebookSearch, setNotebookSearch] = useState<string>('');
@@ -1388,6 +1391,16 @@ const AthkarRead: React.FC<AthkarReadProps> = ({ log, onUpdateLog }) => {
                     </button>
                   )}
 
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); setTasbihItem(item); }}
+                    className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-black header-font bg-amber-50 text-amber-800 border border-amber-200 active:scale-95 transition-all"
+                    title="سبحة صوتية لهذا الذكر"
+                  >
+                    <Mic className="w-3.5 h-3.5" />
+                    <span>سبحة صوتية</span>
+                  </button>
+
                   {/* زر العداد التفاعلي المستدير الرائع */}
                   <div className={`relative flex items-center justify-center p-1 rounded-full px-4 py-1.5 font-bold transition-all ${
                     isDone 
@@ -1426,6 +1439,21 @@ const AthkarRead: React.FC<AthkarReadProps> = ({ log, onUpdateLog }) => {
       <div id="hisn-al-muslim-section" className="pt-4">
         <HisnAlMuslimSection log={log} onUpdateLog={onUpdateLog} />
       </div>
+
+      {tasbihItem && (
+        <VoiceTasbihSheet
+          title={tasbihItem.text.length > 60 ? `${tasbihItem.text.slice(0, 60)}…` : tasbihItem.text}
+          count={detailedData[tasbihItem.id] || 0}
+          target={tasbihItem.count}
+          onIncrement={() => handleThikrTap(tasbihItem.id, tasbihItem.count)}
+          onReset={() => {
+            const updatedDetailed = { ...detailedData, [tasbihItem.id]: 0 };
+            rememberProgress(activeTab, tasbihItem.id, updatedDetailed);
+            onUpdateLog({ ...log, athkar: { ...log.athkar, completedDetailedAthkar: updatedDetailed } }, undefined, 'athkar');
+          }}
+          onClose={() => setTasbihItem(null)}
+        />
+      )}
 
       {/* نافذة مفكرة تدبرات الأذكار الشاملة */}
       {showAllNotebookModal && (

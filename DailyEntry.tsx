@@ -17,6 +17,7 @@ import { SleepHoursEntry } from './components/SleepHoursEntry';
 import { SinsAccountability } from './components/SinsAccountability';
 import { getIslamicDateString, getIslamicDayInfo } from './utils/prayerTimes';
 import DayCircle, { DayStation } from './components/DayCircle';
+import VoiceTasbihSheet from './components/VoiceTasbihSheet';
 
 export const ISLAMIC_PRAYERS_ORDER: PrayerName[] = [
   PrayerName.MAGHRIB,
@@ -67,6 +68,7 @@ const DailyEntry: React.FC<DailyEntryProps> = ({ log, onUpdate, weights, onUpdat
   const [isAddingDhikr, setIsAddingDhikr] = useState(false);
   const [newDhikrName, setNewDhikrName] = useState('');
   const [customDhikrs, setCustomDhikrs] = useState<{id: string, label: string, key: string}[]>([]);
+  const [tasbih, setTasbih] = useState<{ label: string; field: string } | null>(null);
 
   //ورد الدعاء
   const [isAddingDua, setIsAddingDua] = useState(false);
@@ -215,7 +217,7 @@ const DailyEntry: React.FC<DailyEntryProps> = ({ log, onUpdate, weights, onUpdat
       <div className="flex items-center gap-2 flex-1">
         <span className="text-emerald-600">{icon}</span>
         <div className="flex flex-col">
-          <span className="text-xs font-bold text-slate-700 header-font truncate">{label}</span>
+          <button type="button" onClick={() => setTasbih({ label, field })} className="text-xs font-bold text-slate-700 header-font truncate text-right active:text-emerald-700" title="افتح السبحة الصوتية">{label}</button>
           {onRemove && <button onClick={onRemove} className="text-[8px] text-rose-400 font-bold hover:text-rose-600 text-right">حذف الذكر</button>}
         </div>
       </div>
@@ -226,9 +228,9 @@ const DailyEntry: React.FC<DailyEntryProps> = ({ log, onUpdate, weights, onUpdat
         >
           <Minus className="w-4 h-4 text-slate-500" />
         </button>
-        <div className="bg-emerald-100/50 border border-emerald-200/50 rounded-xl px-3 py-1 min-w-[3.5rem] flex items-center justify-center">
+        <button type="button" onClick={() => setTasbih({ label, field })} title="افتح السبحة الصوتية" className="bg-emerald-100/50 border border-emerald-200/50 rounded-xl px-3 py-1 min-w-[3.5rem] flex items-center justify-center active:scale-95 transition-transform">
           <span className="text-lg font-black text-emerald-800 header-font tabular-nums">{log.athkar.counters[field] || 0}</span>
-        </div>
+        </button>
         <button 
           onClick={() => updateSection('athkar', { counters: { ...log.athkar.counters, [field]: (log.athkar.counters[field] || 0) + 10 } }, `عطّر لسانه بـ ${label}`, 'athkar')} 
           className="p-2 bg-white border border-slate-200 rounded-xl shadow-sm active:scale-90 transition-all"
@@ -737,6 +739,15 @@ const DailyEntry: React.FC<DailyEntryProps> = ({ log, onUpdate, weights, onUpdat
         </div>
       </div>
 
+      {tasbih && (
+        <VoiceTasbihSheet
+          title={tasbih.label}
+          count={log.athkar.counters[tasbih.field] || 0}
+          onIncrement={() => updateSection('athkar', { counters: { ...log.athkar.counters, [tasbih.field]: (log.athkar.counters[tasbih.field] || 0) + 1 } }, undefined, 'athkar')}
+          onReset={() => updateSection('athkar', { counters: { ...log.athkar.counters, [tasbih.field]: 0 } })}
+          onClose={() => setTasbih(null)}
+        />
+      )}
     </div>
   );
 };

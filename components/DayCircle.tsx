@@ -388,6 +388,9 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
       left: `${50 + rx * Math.cos(angle)}%`,
       top: `${86 - ry * Math.sin(angle)}%`,
       cos: Math.cos(angle),
+      sin: Math.sin(angle),
+      rx,
+      ry,
       frac,
     };
   };
@@ -452,24 +455,39 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
           const sorted = [...arcStations].sort((a, b) => arcPos(a.hour, 0).frac - arcPos(b.hour, 0).frac);
           const rank = sorted.findIndex((x) => x.id === s.id);
           const prev = sorted[rank - 1];
-          const lift = prev && Math.abs(arcPos(s.hour, 0).frac - arcPos(prev.hour, 0).frac) < 0.09 && rank % 2 === 1 ? 7 : 0;
+          const close = prev && Math.abs(arcPos(s.hour, 0).frac - arcPos(prev.hour, 0).frac) < 0.09;
+          const lift = close && rank % 2 === 1 ? 8 : 0;
           const pos = arcPos(s.hour, lift);
           const isCurrent = currentStation?.id === s.id && !s.done;
-          const labelShift = pos.cos * 12;
+          // العنوان بعيد عن نقطة القوس شعاعيًا للخارج، ومثبّت داخل الحواف حتى لا يُقص،
+          // والمحطات المتقاربة تتناوب مسافة العنوان حتى لا تتزاحم
+          const labelGap = (isCurrent ? 13 : 10.5) + (close && rank % 2 === 1 ? 3.5 : 0);
+          // عند طرفي القوس يوضع العنوان فوق النقطة بدل خارجها حتى لا يُقص ولا يركب النقطة
+          const atEdge = Math.abs(pos.cos) > 0.82;
+          const labelLeft = nightMode && atEdge && rank === 0
+            ? 76
+            : atEdge
+              ? Math.min(Math.max(50 + pos.rx * pos.cos, 12), 88)
+              : Math.min(Math.max(50 + (pos.rx + labelGap) * pos.cos, 10), 90);
+          const labelTop = nightMode && atEdge && rank === 0
+            ? 80
+            : atEdge
+              ? Math.max(86 - pos.ry * pos.sin - (isCurrent ? 20 : 13), 5)
+              : Math.min(Math.max(86 - (pos.ry + labelGap * 1.35) * pos.sin, 5), 82);
           return (
+            <span key={s.id} className="contents">
+              <span
+                className={`absolute -translate-x-1/2 -translate-y-1/2 text-[11px] font-black header-font whitespace-nowrap pointer-events-none z-10 ${nightMode ? 'text-indigo-50' : s.done || isCurrent ? 'text-emerald-950' : 'text-slate-600'}`}
+                style={{ left: `${labelLeft}%`, top: `${labelTop}%` }}
+              >{s.short}</span>
             <button
-              key={s.id}
               type="button"
               onClick={() => onOpenStation(s)}
               title={`${s.label} · ${s.timeLabel}`}
-              className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center w-[74px] active:scale-90 transition-transform z-10"
+              className="absolute -translate-x-1/2 -translate-y-1/2 flex items-center justify-center active:scale-90 transition-transform z-10"
               style={{ left: pos.left, top: pos.top }}
             >
-              <span className="flex flex-col items-center leading-tight" style={{ transform: `translateX(${labelShift}px)` }}>
-                <span className={`text-[11px] font-black header-font whitespace-nowrap ${nightMode ? 'text-indigo-50' : s.done || isCurrent ? 'text-emerald-950' : 'text-slate-600'}`}>{s.short}</span>
-                <span className={`text-[9px] font-bold tabular-nums whitespace-nowrap ${nightMode ? 'text-indigo-200' : 'text-slate-500'}`}>{s.timeLabel}</span>
-              </span>
-              <span className={`mt-0.5 flex items-center justify-center rounded-full border-2 shadow ${
+              <span className={`flex items-center justify-center rounded-full border-2 shadow ${
                 s.done
                   ? 'w-8 h-8 bg-emerald-700 border-emerald-700 text-white'
                   : isCurrent
@@ -481,6 +499,7 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
                   : <span className="w-1.5 h-1.5 rounded-full bg-slate-300" />}
               </span>
             </button>
+            </span>
           );
         })}
         {arcStations.length === 0 && (
