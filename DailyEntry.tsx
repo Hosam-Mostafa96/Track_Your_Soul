@@ -16,6 +16,7 @@ import { arSA as ar } from 'date-fns/locale';
 import { SleepHoursEntry } from './components/SleepHoursEntry';
 import { SinsAccountability } from './components/SinsAccountability';
 import { getIslamicDateString, getIslamicDayInfo } from './utils/prayerTimes';
+import DayCircle, { DayStation } from './components/DayCircle';
 
 export const ISLAMIC_PRAYERS_ORDER: PrayerName[] = [
   PrayerName.MAGHRIB,
@@ -87,6 +88,20 @@ const DailyEntry: React.FC<DailyEntryProps> = ({ log, onUpdate, weights, onUpdat
 
   const applyVoiceUpdates = (updates: any) => {
     onUpdate(mergeVoiceUpdates(log, updates), 'سجل عباداته بالصوت');
+  };
+
+  // الضغط على محطة في دائرة اليوم يفتح تسجيلها التفصيلي الحالي أسفل الصفحة
+  const openStation = (station: DayStation) => {
+    if (station.prayer) setActivePrayer(station.prayer);
+    if (station.id.startsWith('rawatib-') || station.id.startsWith('sunnah-')) setIsSunnahListOpen(true);
+    requestAnimationFrame(() => {
+      const el = document.getElementById(station.targetId);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const prev = el.style.boxShadow;
+      el.style.boxShadow = '0 0 0 3px rgba(217,164,65,.85)';
+      setTimeout(() => { el.style.boxShadow = prev; }, 2200);
+    });
   };
 
   const updatePrayer = (name: PrayerName, data: any, label?: string) => {
@@ -268,11 +283,21 @@ const DailyEntry: React.FC<DailyEntryProps> = ({ log, onUpdate, weights, onUpdat
         <button onClick={() => onDateChange(format(addDays(new Date(currentDate.replace(/-/g, '/')), 1), 'yyyy-MM-dd'))} disabled={currentDate === getIslamicDateString()} className="p-2 rounded-xl text-slate-400 disabled:opacity-20" title="لا يمكن تسجيل عبادات ليوم قادم لم يحن موعده الشرعي"><ChevronLeft className="w-5 h-5" /></button>
       </div>
 
+      {/* طريق اليوم: دائرة اليوم الكاملة */}
+      <DayCircle
+        log={log}
+        weights={weights}
+        currentDate={currentDate}
+        customDhikrs={customDhikrs}
+        myDuas={myDuas}
+        onOpenStation={openStation}
+      />
+
       {/* تسجيل العبادات بالصوت */}
       <VoiceEntryButton onApply={applyVoiceUpdates} />
 
       {/* 1. الصلوات والفرائض */}
-      <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
+      <div id="entry-prayers" className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 scroll-mt-24 transition-shadow">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2"><Star className="w-5 h-5 text-emerald-500" /><h3 className="font-bold text-slate-800 header-font text-lg">الصلوات الخمس</h3></div>
           <button onClick={() => updatePrayer(activePrayer, { performed: !isPerformed }, !isPerformed ? `أدى صلاة ${activePrayer}` : undefined)} className={`flex items-center gap-2 px-4 py-2 rounded-2xl transition-all font-bold text-xs ${isPerformed ? 'bg-emerald-600 text-white shadow-lg' : 'bg-slate-100 text-slate-400'}`}>{isPerformed ? <ToggleRight className="w-5 h-5" /> : <ToggleLeft className="w-5 h-5" />}{isPerformed ? 'تمت الصلاة' : 'تفعيل'}</button>
@@ -386,7 +411,7 @@ const DailyEntry: React.FC<DailyEntryProps> = ({ log, onUpdate, weights, onUpdat
       </div>
 
       {/* 2. نوافل الصلاة والقيام */}
-      <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
+      <div id="entry-nawafil" className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 scroll-mt-24 transition-shadow">
         <div className="flex items-center gap-2 mb-6"><Clock className="w-5 h-5 text-emerald-500" /><h3 className="font-bold text-slate-800 header-font text-lg">نوافل الصلاة</h3></div>
         <div className="space-y-4">
           {[{ label: 'صلاة الضحى (دقيقة)', field: 'duhaDuration' as const }, { label: 'الوتر (دقيقة)', field: 'witrDuration' as const }, { label: 'قيام الليل (دقيقة)', field: 'qiyamDuration' as const }].map(field => (
@@ -404,7 +429,7 @@ const DailyEntry: React.FC<DailyEntryProps> = ({ log, onUpdate, weights, onUpdat
       </div>
 
       {/* 3. ورد القرآن الكريم */}
-      <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
+      <div id="entry-quran" className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 scroll-mt-24 transition-shadow">
         <div className="flex items-center gap-2 mb-6"><Book className="w-5 h-5 text-emerald-500" /><h3 className="font-bold text-slate-800 header-font text-lg">ورد القرآن</h3></div>
         
         {/* حقول الختمة والسورة الجديدة */}
@@ -451,7 +476,7 @@ const DailyEntry: React.FC<DailyEntryProps> = ({ log, onUpdate, weights, onUpdat
       </div>
 
       {/* 4. الأذكار والتحصين */}
-      <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
+      <div id="entry-athkar" className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 scroll-mt-24 transition-shadow">
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-2"><ScrollText className="w-5 h-5 text-emerald-500" /><h3 className="font-bold text-slate-800 header-font text-lg">الأذكار</h3></div>
           <button onClick={() => setIsAddingDhikr(!isAddingDhikr)} className="p-2 bg-emerald-50 text-emerald-600 rounded-xl">
@@ -508,7 +533,7 @@ const DailyEntry: React.FC<DailyEntryProps> = ({ log, onUpdate, weights, onUpdat
       </div>
 
       {/* 5. طلب العلم والقراءة */}
-      <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
+      <div id="entry-knowledge" className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 scroll-mt-24 transition-shadow">
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-2">
             <GraduationCap className="w-5 h-5 text-emerald-500" />
@@ -553,7 +578,7 @@ const DailyEntry: React.FC<DailyEntryProps> = ({ log, onUpdate, weights, onUpdat
       </div>
 
       {/* 6. ورد الدعاء */}
-      <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
+      <div id="entry-dua" className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 scroll-mt-24 transition-shadow">
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-2">
             <MessageCircle className="w-5 h-5 text-emerald-500" />
@@ -613,7 +638,7 @@ const DailyEntry: React.FC<DailyEntryProps> = ({ log, onUpdate, weights, onUpdat
       </div>
 
       {/* 7. الأعمال المخصصة والسنن */}
-      <div className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100">
+      <div id="entry-custom" className="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 scroll-mt-24 transition-shadow">
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center gap-2">
             <Tags className="w-5 h-5 text-emerald-500" />
@@ -657,21 +682,25 @@ const DailyEntry: React.FC<DailyEntryProps> = ({ log, onUpdate, weights, onUpdat
       </div>
 
       {/* 8. ساعات النوم والراحة */}
-      <SleepHoursEntry 
-        log={log} 
-        onUpdate={onUpdate} 
-      />
+      <div id="entry-sleep" className="scroll-mt-24 rounded-3xl transition-shadow">
+        <SleepHoursEntry
+          log={log}
+          onUpdate={onUpdate}
+        />
+      </div>
 
       {/* 9. محاسبة النفس والذنوب (بدلاً من زر العبء الروحي) */}
-      <SinsAccountability 
-        log={log} 
-        weights={weights} 
-        onUpdate={onUpdate} 
-        onUpdateWeights={onUpdateWeights} 
-      />
+      <div id="entry-sins" className="scroll-mt-24 rounded-3xl transition-shadow">
+        <SinsAccountability
+          log={log}
+          weights={weights}
+          onUpdate={onUpdate}
+          onUpdateWeights={onUpdateWeights}
+        />
+      </div>
 
       {/* 10. المجاهدة ومغالبة النفس */}
-      <div className="bg-white p-4 sm:p-5 rounded-3xl shadow-sm border border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div id="entry-jihad" className="bg-white p-4 sm:p-5 rounded-3xl shadow-sm border border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 scroll-mt-24 transition-shadow">
         <div className="flex items-center gap-3 w-full sm:w-auto">
           <div className="p-2.5 bg-rose-50 text-rose-500 rounded-2xl">
             <Heart className={`w-5 h-5 ${log.jihadFactor > 1 ? 'fill-rose-500 text-rose-500' : 'text-rose-400'}`} />
