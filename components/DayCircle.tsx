@@ -12,6 +12,8 @@ export interface DayStation {
   hour: number; // 0-24, وقت معتاد
   timeLabel: string;
   done: boolean;
+  /** تفاصيل حقيقية من بيانات اليوم تظهر تحت المحطة، مثل مقدار ورد القرآن المنجز */
+  detail?: string;
   targetId: string;
   prayer?: PrayerName;
   /** الوقت الافتراضي قبل أي تعديل يدوي */
@@ -203,8 +205,36 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
     add({ id: 'nawafil-witr', label: 'الوتر', short: 'الوتر', group: 'النوافل والصيام', hour: t.isha + 0.75, done: (log.nawafil?.witrDuration || 0) > 0, targetId: 'entry-nawafil' });
     add({ id: 'nawafil-qiyam', label: 'قيام الليل', short: 'القيام', group: 'النوافل والصيام', hour: 3.5, done: (log.nawafil?.qiyamDuration || 0) > 0, targetId: 'entry-nawafil' });
     add({ id: 'nawafil-fasting', label: 'صيام يوم كامل', short: 'الصيام', group: 'النوافل والصيام', hour: t.fajr, done: Boolean(log.nawafil?.fasting), targetId: 'entry-nawafil' });
-    // ورد القرآن
-    add({ id: 'quran-revision', label: 'ورد القرآن (قراءة)', short: 'القرآن', group: 'ورد القرآن', hour: t.sunrise + 0.75, done: (log.quran?.revisionRub || 0) > 0, targetId: 'entry-quran' });
+    // ورد القرآن (قراءة): يأخذ بياناته من مصدرَي اليوم الحقيقيين معًا —
+    // أرباع القراءة المسجلة في صفحة التسجيل (revisionRub)، وصفحات مخطط الورد
+    // في صفحة القرآن (readPages داخل نطاق wardPlan). أيهما سُجّل يُحتسب،
+    // ويُعرض كل مصدر بمقداره وحده دون جمعهما حتى لا يتضاعف الاحتساب.
+    const revisionRub = log.quran?.revisionRub || 0;
+    const readPages = [...new Set(log.quran?.readPages || [])];
+    const wardPlan = log.quran?.wardPlan;
+    const wardTarget = wardPlan
+      ? Math.max(wardPlan.targetPagesCount || 0, (wardPlan.endPage || 0) - (wardPlan.startPage || 0) + 1, 0)
+      : 0;
+    const wardCompleted = wardPlan
+      ? readPages.filter((p) => p >= wardPlan.startPage && p <= wardPlan.endPage).length
+      : 0;
+    const quranDetailParts: string[] = [];
+    if (wardPlan && wardTarget > 0 && (wardCompleted > 0 || revisionRub > 0)) {
+      const wardPercent = Math.min(100, Math.round((wardCompleted / wardTarget) * 100));
+      quranDetailParts.push(`ورد اليوم ${wardCompleted} من ${wardTarget} صفحة · ${wardPercent}٪`);
+    } else if (readPages.length > 0) {
+      quranDetailParts.push(`قرأت اليوم ${readPages.length} صفحة`);
+    }
+    if (revisionRub > 0) quranDetailParts.push(`${revisionRub} ربع قراءة`);
+    const quranPlace = (log.quran?.surahName || '').trim();
+    if (quranPlace && quranDetailParts.length > 0) quranDetailParts.push(quranPlace);
+    add({
+      id: 'quran-revision', label: 'ورد القرآن (قراءة)', short: 'القرآن', group: 'ورد القرآن',
+      hour: t.sunrise + 0.75,
+      done: revisionRub > 0 || wardCompleted > 0 || readPages.length > 0,
+      detail: quranDetailParts.length > 0 ? quranDetailParts.join(' · ') : undefined,
+      targetId: 'entry-quran',
+    });
     add({ id: 'quran-hifz', label: 'ورد القرآن (سماع)', short: 'سماع القرآن', group: 'ورد القرآن', hour: t.sunrise + 1.5, done: (log.quran?.hifzRub || 0) > 0, targetId: 'entry-quran' });
     // الأذكار
     add({ id: 'athkar-morning', label: 'أذكار الصباح', short: 'الصباح', group: 'الأذكار', hour: t.fajr + 0.55, done: Boolean(log.athkar?.checklists?.morning), targetId: 'entry-athkar' });
@@ -483,7 +513,7 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
             <button
               type="button"
               onClick={() => onOpenStation(s)}
-              title={`${s.label} · ${s.timeLabel}`}
+              title={`${s.label} · ${s.timeLabel}${s.detail ? ` · ${s.detail}` : ''}`}
               className="absolute -translate-x-1/2 -translate-y-1/2 flex items-center justify-center active:scale-90 transition-transform z-10"
               style={{ left: pos.left, top: pos.top }}
             >
@@ -518,6 +548,9 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
             <div className="text-xs font-bold text-slate-500">
               {currentStation.done ? 'تم تسجيلها اليوم' : 'وقتها الآن'} · {currentStation.timeLabel}
             </div>
+            {currentStation.detail && (
+              <div className="text-[11px] font-black text-emerald-700 mt-0.5">{currentStation.detail}</div>
+            )}
           </div>
           <button
             type="button"
@@ -555,6 +588,7 @@ const DayCircle: React.FC<DayCircleProps> = ({ log, weights, currentDate, custom
                 <span>{s.label}</span>
               </span>
               <span className="text-[9px] font-bold opacity-70 tabular-nums">{s.timeLabel}</span>
+              {s.detail && <span className="text-[9px] font-black leading-snug">{s.detail}</span>}
             </button>
           );
         })}
