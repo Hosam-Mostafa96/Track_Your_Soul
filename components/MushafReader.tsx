@@ -535,7 +535,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
   }, []);
 
   const goToNextPage = () => {
-    // التقليب وحده لا يحتسب الصفحة؛ الاحتساب التلقائي بالمكوث 30 ثانية فقط.
+    // التقليب وحده لا يحتسب الصفحة؛ الاحتساب التلقائي بالمكوث 60 ثانية فقط.
     // إن اكتمل المكوث قبل نبضة المؤقت التالية يُحتسب هنا حتى لا يضيع.
     if (
       autoTrackWard &&
@@ -919,7 +919,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
     }
   }, []);
 
-  // الاحتساب التلقائي بالمكوث: الصفحة التي يمكث عليها المستخدم 30 ثانية
+  // الاحتساب التلقائي بالمكوث: الصفحة التي يمكث عليها المستخدم 60 ثانية
   // والتطبيق ظاهر تُحتسب مقروءة في ورد اليوم مرة واحدة، وهكذا كل صفحة.
   // إخفاء التطبيق أو قفل الشاشة يوقف العدّ، والتقليب السريع يصفّره للصفحة
   // الجديدة، والعودة لصفحة محتسبة اليوم لا تضاعفها.
@@ -970,7 +970,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
       } catch {}
       showToast(
         next
-          ? 'تم تفعيل الاحتساب التلقائي: الصفحة تُحتسب بعد المكوث عليها 30 ثانية ✓'
+          ? 'تم تفعيل الاحتساب التلقائي: الصفحة تُحتسب بعد المكوث عليها 60 ثانية ✓'
           : 'تم التحويل إلى التسجيل اليدوي للصفحات'
       );
       return next;
@@ -1707,11 +1707,11 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
       )
     : null;
 
-  // مؤشر هادئ لتقدم مكوث الاحتساب التلقائي (30 ثانية) على الصفحة الحالية
+  // مؤشر هادئ لتقدم مكوث الاحتساب التلقائي (60 ثانية) على الصفحة الحالية
   const dwellIndicator = autoTrackWard && !isReadToday && !(testModeActive && isContentHidden) ? (
     <span
       className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-emerald-200 bg-emerald-50/80 text-emerald-800 text-[10px] font-black header-font"
-      title="تُحتسب هذه الصفحة في ورد اليوم تلقائيًا بعد المكوث عليها 30 ثانية"
+      title="تُحتسب هذه الصفحة في ورد اليوم تلقائيًا بعد المكوث عليها 60 ثانية"
     >
       <span className="relative w-10 h-1.5 rounded-full bg-emerald-100 overflow-hidden shrink-0">
         <span
@@ -2420,7 +2420,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
               title="تفعيل أو إيقاف التسجيل التلقائي للصفحات المقروءة ضمن الورد اليومي"
             >
               <Zap className={`w-3.5 h-3.5 ${autoTrackWard ? 'text-emerald-600' : 'text-slate-400'}`} />
-              <span>{autoTrackWard ? 'احتساب تلقائي 30ث ✓' : 'احتساب يدوي'}</span>
+              <span>{autoTrackWard ? 'احتساب تلقائي 60ث ✓' : 'احتساب يدوي'}</span>
             </button>
 
             {dwellIndicator}
