@@ -37,6 +37,7 @@ import { arSA as ar } from 'date-fns/locale';
 
 import { DailyLog, PrayerName, TranquilityLevel, JihadFactor, AppWeights, User, Book } from './types';
 import { calculateTotalScore, isSinOrAccountabilityActivity } from './utils/scoring';
+import { ScoreSyncScheduler, ScoreSnapshot } from './utils/scoreSync';
 import { computeStreakStats, getNewlyUnlockedBadges, BadgeDefinition } from './utils/badges';
 import BadgeCelebrationModal from './components/BadgeCelebrationModal';
 import { DAILY_BADGES, DailyBadgeInfo, getDailyBadgeStates } from './utils/dailyBadges';
@@ -581,6 +582,72 @@ const App: React.FC = () => {
 
   const currentLog = logs[currentDate] || INITIAL_LOG(currentDate);
   const todayScore = calculateTotalScore(currentLog, weights);
+
+  // نقاط المتصدرين تُحدَّث في الشيت تلقائيًا عند تغيّر درجة اليوم، دون حاجة
+  // لدخول صفحة المنافسة. قبل هذا لم تُكتب النقاط إلا من داخل الصفحة نفسها
+  // (طلب getStats عند فتحها)، فمن سجّل ولم يدخلها غابت درجته الحقيقية عن
+  // الترتيب. نعيد استخدام الطلب نفسه الذي يكتب النقاط ويرد بالقائمة، مجمّعًا
+  // بمهلة قصيرة وحد أدنى بين الإرسالات حتى لا نغرق Apps Script، وbeacon عند
+  // إخفاء الصفحة حتى تصل آخر درجة ولو أُغلق التطبيق فور التسجيل.
+  const scoreSyncRef = useRef<ScoreSyncScheduler | null>(null);
+  if (scoreSyncRef.current === null) {
+    const buildScorePayload = (snapshot: ScoreSnapshot) => JSON.stringify({
+      action: 'getStats',
+      email: snapshot.email.toLowerCase().trim(),
+      score: snapshot.score,
+      name: snapshot.name.trim()
+    });
+    scoreSyncRef.current = new ScoreSyncScheduler({
+      initialSentKey: (() => { try { return localStorage.getItem('worship_score_sent_key') || ''; } catch (e) { return ''; } })(),
+      onSent: (key) => { try { localStorage.setItem('worship_score_sent_key', key); } catch (e) {} },
+      send: async (snapshot) => {
+        if (!navigator.onLine) return false;
+        try {
+          const res = await fetch(GOOGLE_STATS_API, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: buildScorePayload(snapshot)
+          });
+          if (!res.ok) return false;
+          // Apps Script يرد 200 حتى عند الخطأ مع {error: ...}
+          const data = await res.json().catch(() => null);
+          return !(data && data.error);
+        } catch (e) {
+          return false;
+        }
+      }
+    });
+    // إرسال آخر درجة عند إخفاء الصفحة/إغلاقها، واستئناف المعلّق عند الرجوع
+    const scheduler = scoreSyncRef.current;
+    const flushScoreOnHide = () => {
+      scheduler.flushBeacon((snapshot) => {
+        if (!navigator.sendBeacon) return false;
+        return navigator.sendBeacon(
+          GOOGLE_STATS_API,
+          new Blob([buildScorePayload(snapshot)], { type: 'text/plain;charset=utf-8' })
+        );
+      });
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushScoreOnHide();
+      else scheduler.resume();
+    });
+    window.addEventListener('pagehide', flushScoreOnHide);
+    window.addEventListener('online', () => scheduler.resume());
+  }
+  useEffect(() => {
+    // أثناء تشغيل المؤقّت يرسل هو درجته الحيّة بنفسه، فلا نزاحمه بدرجة أقل
+    if (!logsHydrated || !user?.email || !isGlobalSyncEnabled || isTimerRunning) {
+      scoreSyncRef.current?.notify(null);
+      return;
+    }
+    scoreSyncRef.current?.notify({
+      email: user.email,
+      name: user.name || '',
+      date: currentDate,
+      score: todayScore
+    });
+  }, [logsHydrated, user?.email, user?.name, isGlobalSyncEnabled, isTimerRunning, currentDate, todayScore]);
 
   const hijriDate = useMemo(() => {
     try {
