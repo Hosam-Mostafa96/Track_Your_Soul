@@ -45,6 +45,12 @@ import {
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { DailyLog } from '../types';
+import {
+  MUSHAF_DWELL_MS,
+  accumulateDwellMs,
+  isDwellComplete,
+  dwellRemainingSeconds,
+} from '../utils/mushafDwell';
 import { 
   MushafEdition,
   getSurahAtPage, 
@@ -278,7 +284,10 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
   onUpdateLogRef.current = onUpdateLog;
   const currentPageRef = useRef<number>(currentPage);
   currentPageRef.current = currentPage;
-  const pageEnterTimeRef = useRef<number>(Date.now());
+  // مكوث الصفحة الحالية الظاهر بالملي ثانية، لمؤشر تقدم الاحتساب التلقائي
+  const [dwellMs, setDwellMs] = useState<number>(0);
+  const dwellAccumRef = useRef<number>(0);
+  const dwellPageRef = useRef<number | null>(null);
 
   // مدير التخزين الكامل بدون إنترنت (أوفلاين للمصحف)
   const [cachedImgObjectUrl, setCachedImgObjectUrl] = useState<string | null>(null);
@@ -526,12 +535,15 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
   }, []);
 
   const goToNextPage = () => {
-    // إذا كان الاحتساب التلقائي مفعلاً، سجّل الصفحة المقروءة فوراً عند التقليب للأمام (مع حد أدنى 250ms لمنع اللمس العرضي المزدوج)
-    if (autoTrackWard && !(testModeActive && isContentHidden)) {
-      const elapsed = Date.now() - pageEnterTimeRef.current;
-      if (elapsed >= 250) {
-        markCanonicalPageAsRead(canonicalMadaniPage, false, currentPage);
-      }
+    // التقليب وحده لا يحتسب الصفحة؛ الاحتساب التلقائي بالمكوث 30 ثانية فقط.
+    // إن اكتمل المكوث قبل نبضة المؤقت التالية يُحتسب هنا حتى لا يضيع.
+    if (
+      autoTrackWard &&
+      !(testModeActive && isContentHidden) &&
+      dwellPageRef.current === canonicalMadaniPage &&
+      isDwellComplete(dwellAccumRef.current)
+    ) {
+      markCanonicalPageAsRead(canonicalMadaniPage, false, currentPage);
     }
 
     if (currentPage < totalPages) {
@@ -907,22 +919,48 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
     }
   }, []);
 
-  // تسجيل وقت دخول الصفحة عند تغيير الصفحة فقط
+  // الاحتساب التلقائي بالمكوث: الصفحة التي يمكث عليها المستخدم 30 ثانية
+  // والتطبيق ظاهر تُحتسب مقروءة في ورد اليوم مرة واحدة، وهكذا كل صفحة.
+  // إخفاء التطبيق أو قفل الشاشة يوقف العدّ، والتقليب السريع يصفّره للصفحة
+  // الجديدة، والعودة لصفحة محتسبة اليوم لا تضاعفها.
   useEffect(() => {
-    pageEnterTimeRef.current = Date.now();
-  }, [currentPage, canonicalMadaniPage]);
+    dwellAccumRef.current = 0;
+    dwellPageRef.current = canonicalMadaniPage;
+    setDwellMs(0);
 
-  // مؤقت القراءة التلقائي: عند المكوث 2.5 ثوانٍ في الصفحة تُحتسب تلقائياً في الورد والرصيد
-  useEffect(() => {
     if (!autoTrackWard) return;
     if (testModeActive && isContentHidden) return;
+    // صفحة محتسبة اليوم أصلاً: لا عدّ ولا مضاعفة
+    if ((logRef.current.quran?.readPages || []).includes(canonicalMadaniPage)) {
+      dwellAccumRef.current = MUSHAF_DWELL_MS;
+      setDwellMs(MUSHAF_DWELL_MS);
+      return;
+    }
 
-    const timer = window.setTimeout(() => {
-      markCanonicalPageAsRead(canonicalMadaniPage, false, currentPageRef.current);
-    }, 2500);
+    let lastTick = Date.now();
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      const delta = now - lastTick;
+      lastTick = now;
+      const next = accumulateDwellMs(
+        dwellAccumRef.current,
+        delta,
+        document.visibilityState === 'visible',
+      );
+      if (next !== dwellAccumRef.current) {
+        dwellAccumRef.current = next;
+        setDwellMs(next);
+      }
+      if (isDwellComplete(next)) {
+        window.clearInterval(timer);
+        markCanonicalPageAsRead(canonicalMadaniPage, false, currentPageRef.current);
+      }
+    }, 250);
 
-    return () => window.clearTimeout(timer);
-  }, [currentPage, canonicalMadaniPage, autoTrackWard, testModeActive, isContentHidden, markCanonicalPageAsRead]);
+    return () => window.clearInterval(timer);
+    // log.quran?.readPages في التبعيات حتى يتوقف العدّ فور احتساب الصفحة
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentPage, canonicalMadaniPage, autoTrackWard, testModeActive, isContentHidden, log.quran?.readPages, markCanonicalPageAsRead]);
 
   const toggleAutoTrackWard = () => {
     setAutoTrackWard((prev) => {
@@ -932,7 +970,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
       } catch {}
       showToast(
         next
-          ? 'تم تفعيل الاحتساب التلقائي للورد عند التلاوة وتقليب الصفحات ✓'
+          ? 'تم تفعيل الاحتساب التلقائي: الصفحة تُحتسب بعد المكوث عليها 30 ثانية ✓'
           : 'تم التحويل إلى التسجيل اليدوي للصفحات'
       );
       return next;
@@ -1669,6 +1707,22 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
       )
     : null;
 
+  // مؤشر هادئ لتقدم مكوث الاحتساب التلقائي (30 ثانية) على الصفحة الحالية
+  const dwellIndicator = autoTrackWard && !isReadToday && !(testModeActive && isContentHidden) ? (
+    <span
+      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-emerald-200 bg-emerald-50/80 text-emerald-800 text-[10px] font-black header-font"
+      title="تُحتسب هذه الصفحة في ورد اليوم تلقائيًا بعد المكوث عليها 30 ثانية"
+    >
+      <span className="relative w-10 h-1.5 rounded-full bg-emerald-100 overflow-hidden shrink-0">
+        <span
+          className="absolute inset-y-0 right-0 bg-emerald-500 rounded-full transition-[width] duration-300"
+          style={{ width: `${Math.min(100, (dwellMs / MUSHAF_DWELL_MS) * 100)}%` }}
+        />
+      </span>
+      <span>تُحتسب بعد {dwellRemainingSeconds(dwellMs)}ث</span>
+    </span>
+  ) : null;
+
   // وضع ملء الشاشة الحصري: يظهر المصحف فقط في كامل شاشة الهاتف مع خلفية وثيم أصيل وإمكانية تسجيل القراءة مباشرة
   if (isFullScreen) {
     return (
@@ -1758,6 +1812,7 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
                     <span>الورد: {todayReadCount}/{wardTotalPages}</span>
                   </span>
                 )}
+                {dwellIndicator}
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
@@ -2365,8 +2420,10 @@ export const MushafReader: React.FC<MushafReaderProps> = ({
               title="تفعيل أو إيقاف التسجيل التلقائي للصفحات المقروءة ضمن الورد اليومي"
             >
               <Zap className={`w-3.5 h-3.5 ${autoTrackWard ? 'text-emerald-600' : 'text-slate-400'}`} />
-              <span>{autoTrackWard ? 'احتساب تلقائي ✓' : 'احتساب يدوي'}</span>
+              <span>{autoTrackWard ? 'احتساب تلقائي 30ث ✓' : 'احتساب يدوي'}</span>
             </button>
+
+            {dwellIndicator}
 
             <button
               onClick={togglePageReadInDailyWard}
